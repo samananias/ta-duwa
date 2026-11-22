@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Study sheet chrome -->
+    <color name="ui_comparison_sheet_bg">#EEEEE8</color>
+    <color name="ui_comparison_sheet_ink">#181C21</color>
+    <color name="ui_comparison_sheet_body">#424941</color>
+    <color name="ui_comparison_sheet_eyebrow">#4A5049</color>
+    <color name="ui_comparison_sheet_rule">#B4B7AC</color>
+    <color name="ui_comparison_chip_bg">#FAFAF4</color>
+    <color name="ui_comparison_chip_border">#747B70</color>
+    <color name="ui_comparison_chip_active_text">#FFFFFF</color>
+
+    <!-- Variant A: Duwa Deck -->
+    <color name="ui_comparison_deck_bg">#0B192A</color>
+    <color name="ui_comparison_deck_panel">#15283C</color>
+    <color name="ui_comparison_deck_ink">#F4F7F6</color>
+    <color name="ui_comparison_deck_muted">#CBDDE5</color>
+    <color name="ui_comparison_deck_line">#58758A</color>
+    <color name="ui_comparison_deck_accent">#39E2B1</color>
+    <color name="ui_comparison_deck_on">#0B192A</color>
+    <color name="ui_comparison_deck_soft">#112335</color>
+    <color name="ui_comparison_deck_shadow">#050E19</color>
+    <color name="ui_comparison_deck_warning">#F5C451</color>
+    <color name="ui_comparison_deck_record">#FF777A</color>
+
+    <!-- Variant B: Fiesta Grid -->
+    <color name="ui_comparison_fiesta_bg">#FFF2D9</color>
+    <color name="ui_comparison_fiesta_panel">#FFF8EA</color>
+    <color name="ui_comparison_fiesta_ink">#211B26</color>
+    <color name="ui_comparison_fiesta_muted">#554A59</color>
+    <color name="ui_comparison_fiesta_line">#211B26</color>
+    <color name="ui_comparison_fiesta_accent">#D7FA62</color>
+    <color name="ui_comparison_fiesta_on">#211B26</color>
+    <color name="ui_comparison_fiesta_soft">#E8DEFF</color>
+    <color name="ui_comparison_fiesta_shadow">#211B26</color>
+    <color name="ui_comparison_fiesta_art">#6241A9</color>
+    <color name="ui_comparison_fiesta_warning">#FFD477</color>
+    <color name="ui_comparison_fiesta_record">#FF979A</color>
+</resources>

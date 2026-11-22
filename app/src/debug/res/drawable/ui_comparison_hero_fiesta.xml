@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="72dp"
+    android:height="72dp"
+    android:viewportWidth="96"
+    android:viewportHeight="96">
+
+    <!-- Tilted Fiesta Tactical Reticle Tile: lilac arcade box with offset shadow, corner brackets [ + ], lime bullseye -->
+    <group
+        android:pivotX="48"
+        android:pivotY="48"
+        android:rotation="-7">
+
+        <!-- Short hard offset shadow -->
+        <path
+            android:fillColor="@color/fiesta_icon_ink"
+            android:pathData="M35,22 L71,22 A12,12 0 0,1 83,34 L83,70 A12,12 0 0,1 71,82 L35,82 A12,12 0 0,1 23,70 L23,34 A12,12 0 0,1 35,22 Z" />
+
+        <!-- Lilac arcade keycap body + thick ink border -->
+        <path
+            android:fillColor="@color/fiesta_icon_lilac"
+            android:pathData="M29,16 L65,16 A12,12 0 0,1 77,28 L77,64 A12,12 0 0,1 65,76 L29,76 A12,12 0 0,1 17,64 L17,28 A12,12 0 0,1 29,16 Z"
+            android:strokeColor="@color/fiesta_icon_ink"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.5" />
+
+        <!-- Warm cream keycap top-shoulder accent -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M25,22.5 L40,22.5"
+            android:strokeColor="@color/fiesta_icon_cream"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.0" />
+
+        <!-- Option B: 4 corner finder brackets -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M30,37 L30,29 L38,29 M56,29 L64,29 L64,37 M64,55 L64,63 L56,63 M38,63 L30,63 L30,55"
+            android:strokeColor="@color/fiesta_icon_ink"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.0" />
+
+        <!-- 4 cardinal crosshair ticks -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M47,32 L47,38.2 M47,53.8 L47,60 M33,46 L39.2,46 M54.8,46 L61,46"
+            android:strokeColor="@color/fiesta_icon_ink"
+            android:strokeLineCap="round"
+            android:strokeWidth="3.4" />
+
+        <!-- Acid-lime bullseye core with thick ink ring -->
+        <path
+            android:fillColor="@color/fiesta_icon_lime"
+            android:pathData="M47,40.8 A5.2,5.2 0 1,0 47,51.2 A5.2,5.2 0 1,0 47,40.8 Z"
+            android:strokeColor="@color/fiesta_icon_ink"
+            android:strokeWidth="2.6" />
+    </group>
+
+</vector>

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Option B single-color Fiesta box silhouette with evenOdd corner-bracket & reticle cutouts -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M41,27 L67,27 A14,14 0 0,1 81,41 L81,67 A14,14 0 0,1 67,81 L41,81 A14,14 0 0,1 27,67 L27,41 A14,14 0 0,1 41,27 Z M35.5,35.5 L46,35.5 L46,39.7 L39.7,39.7 L39.7,46 L35.5,46 Z M62,35.5 L72.5,35.5 L72.5,46 L68.3,46 L68.3,39.7 L62,39.7 Z M68.3,62 L72.5,62 L72.5,72.5 L62,72.5 L62,68.3 L68.3,68.3 Z M35.5,62 L39.7,62 L39.7,68.3 L46,68.3 L46,72.5 L35.5,72.5 Z M52.2,40 L55.8,40 L55.8,46.8 L52.2,46.8 Z M52.2,61.2 L55.8,61.2 L55.8,68 L52.2,68 Z M40,52.2 L46.8,52.2 L46.8,55.8 L40,55.8 Z M61.2,52.2 L68,52.2 L68,55.8 L61.2,55.8 Z M54,49.2 A4.8,4.8 0 1,0 54,58.8 A4.8,4.8 0 1,0 54,49.2 Z" />
+
+</vector>

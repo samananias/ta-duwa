@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="170dp"
+    android:height="133dp"
+    android:viewportWidth="170"
+    android:viewportHeight="133">
+
+    <!-- Diagonal frame lines and crosshairs matching #orbit in taduwa-style-comparison.html -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M18,105 L126,12 l25,19 l-108,94 Z M30,115 L138,22 M42,125 L151,31 M111,11 v10 m0,85 v10 M59,63 h10 m85,0 h10 M25,46 h15 m-7.5,-7.5 v15 M146,106 h15 m-7.5,-7.5 v15"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.4" />
+
+    <!-- Outer orbit ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M111,21 A42,42 0 1,0 111,105 A42,42 0 1,0 111,21 Z"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.4" />
+
+    <!-- Inner dashed orbit ring -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M145,63 L144.94,65.02 M144.48,68.9 L144.07,70.88 M142.95,74.63 L142.2,76.5 M140.44,80 L139.38,81.72 M137.05,84.85 L135.7,86.36 M132.85,89.05 L131.27,90.3 M128,92.44 L126.22,93.4 M122.63,94.95 L120.71,95.58 M116.9,96.48 L114.91,96.77 M111,97 L108.98,96.94 M105.1,96.48 L103.12,96.07 M99.37,94.95 L97.5,94.2 M94,92.44 L92.28,91.38 M89.15,89.05 L87.64,87.7 M84.95,84.85 L83.7,83.27 M81.56,80 L80.6,78.22 M79.05,74.63 L78.42,72.71 M77.52,68.9 L77.23,66.91 M77,63 L77.06,60.98 M77.52,57.1 L77.93,55.12 M79.05,51.37 L79.8,49.5 M81.56,46 L82.62,44.28 M84.95,41.15 L86.3,39.64 M89.15,36.95 L90.73,35.7 M94,33.56 L95.78,32.6 M99.37,31.05 L101.29,30.42 M105.1,29.52 L107.09,29.23 M111,29 L113.02,29.06 M116.9,29.52 L118.88,29.93 M122.63,31.05 L124.5,31.8 M128,33.56 L129.72,34.62 M132.85,36.95 L134.36,38.3 M137.05,41.15 L138.3,42.73 M140.44,46 L141.4,47.78 M142.95,51.37 L143.58,53.29 M144.48,57.1 L144.77,59.09"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.4" />
+
+    <!-- Center orb with evenOdd negative-space play cutout -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M111,44 A19,19 0 1,0 111,82 A19,19 0 1,0 111,44 Z M106,54 l13,9 l-13,9 Z" />
+
+</vector>

@@ -1,0 +1,57 @@
+# Local machine config, secrets & signing keys
+local.properties
+.env
+.env.*
+*.env
+secrets.properties
+keystore.properties
+signing.properties
+google-services.json
+*.keystore
+*.jks
+*.p12
+*.pfx
+*.pem
+*.key
+*.crt
+*.cer
+
+# Android & Gradle build outputs
+.gradle/
+build/
+app/build/
+*.apk
+*.aab
+*.ap_
+*.dex
+*.class
+captures/
+.cxx/
+.externalNativeBuild/
+*.hprof
+
+# Local device captures, IDE, OS & logs
+device-recordings/
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+
+# Markdown & internal workflow docs
+AI_COLLABORATION_WORKFLOW.md
+DUAL_TRACK_DELIVERY_WORKFLOW.md
+README.md
+TaDuwa-implementationPlan.md
+TaDuwa_Brand_Guide.md
+TaDuwa_Release_Notes_v0.3.md
+workflow.md
+.clinerules/
+.clinerules/00-role-selection.md
+.clinerules/01-efficiency.md
+.clinerules/10-role-lead-ai.md
+.clinerules/20-role-all-around-ai.md
+.clinerules/40-role-2t2w-ai.md
+.clinerules/phase-continuation.md

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- TaDuwa Fiesta Grid Neo-Brutalist palette -->
+    <color name="fiesta_bg">#FFF2D9</color>
+    <color name="fiesta_panel">#FFF8EA</color>
+    <color name="fiesta_soft">#E8DEFF</color>
+    <color name="fiesta_ink">#211B26</color>
+    <color name="fiesta_muted">#554A59</color>
+    <color name="fiesta_accent">#D7FA62</color>
+    <color name="fiesta_warning">#FFD477</color>
+    <color name="fiesta_record">#FF979A</color>
+</resources>

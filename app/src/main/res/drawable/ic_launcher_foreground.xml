@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Upright lilac Fiesta box centered inside 66x66 dp safe zone ([21..87], circle r=33) -->
+    <path
+        android:fillColor="@color/fiesta_icon_lilac"
+        android:pathData="M41,29 L67,29 A12,12 0 0,1 79,41 L79,67 A12,12 0 0,1 67,79 L41,79 A12,12 0 0,1 29,67 L29,41 A12,12 0 0,1 41,29 Z"
+        android:strokeColor="@color/fiesta_icon_ink"
+        android:strokeLineJoin="round"
+        android:strokeWidth="4.5" />
+
+    <!-- Option B: 4 bold corner finder brackets [ + ] -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M38,45 L38,38 L45,38 M63,38 L70,38 L70,45 M70,63 L70,70 L63,70 M45,70 L38,70 L38,63"
+        android:strokeColor="@color/fiesta_icon_ink"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="3.8" />
+
+    <!-- 4 cardinal crosshair ticks -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M54,40.5 L54,46.2 M54,61.8 L54,67.5 M40.5,54 L46.2,54 M61.8,54 L67.5,54"
+        android:strokeColor="@color/fiesta_icon_ink"
+        android:strokeLineCap="round"
+        android:strokeWidth="3.2" />
+
+    <!-- Acid-lime bullseye core with thick ink ring -->
+    <path
+        android:fillColor="@color/fiesta_icon_lime"
+        android:pathData="M54,49 A5,5 0 1,0 54,59 A5,5 0 1,0 54,49 Z"
+        android:strokeColor="@color/fiesta_icon_ink"
+        android:strokeWidth="2.4" />
+
+</vector>

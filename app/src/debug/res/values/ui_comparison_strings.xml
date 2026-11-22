@@ -1,0 +1,81 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="ui_comparison_launcher_label">TaDuwa UI Preview</string>
+    <string name="ui_comparison_mast_left">TaDuwa / Visual study</string>
+    <string name="ui_comparison_preview_pill">Preview · Sample data</string>
+    <string name="ui_comparison_title">Two looks. One deck.</string>
+    <string name="ui_comparison_intro">Same pre-match flow, two visual directions. Switch styles or sample states to compare them on your phone. Preview only — no permissions, recording, or game launch.</string>
+
+    <!-- Style switcher -->
+    <string name="ui_comparison_style_label">Style direction</string>
+    <string name="ui_comparison_style_deck_btn">A · Duwa Deck</string>
+    <string name="ui_comparison_style_fiesta_btn">B · Fiesta Grid</string>
+    <string name="ui_comparison_edition_deck">A / RECOMMENDED</string>
+    <string name="ui_comparison_edition_fiesta">B / ALTERNATIVE</string>
+    <string name="ui_comparison_title_deck">Duwa Deck</string>
+    <string name="ui_comparison_title_fiesta">Fiesta Grid</string>
+    <string name="ui_comparison_caption_deck">Navy housing, a mint action key, and subdued instrument readouts. The main action carries the neo-brutalist weight.</string>
+    <string name="ui_comparison_caption_fiesta">Cream paper, lilac panels, thick ink rules, and a lime action key. More playful, with stronger outlines throughout.</string>
+
+    <!-- Sample state picker -->
+    <string name="ui_comparison_state_label">Preview state</string>
+    <string name="ui_comparison_state_idle">Idle</string>
+    <string name="ui_comparison_state_warning">Battery Saver</string>
+    <string name="ui_comparison_state_recording">Recording</string>
+    <string name="ui_comparison_state_missing">Game missing</string>
+
+    <!-- Mock device header -->
+    <string name="ui_comparison_app_title">TaDuwa</string>
+    <string name="ui_comparison_serial">DUWA TA.\nPLAY SMART.</string>
+
+    <!-- Launch deck -->
+    <string name="ui_comparison_panel_launch">01 / LAUNCH DECK</string>
+    <string name="ui_comparison_duwa_na">Duwa na.</string>
+    <string name="ui_comparison_game_name">Mobile Legends: Bang Bang</string>
+    <string name="ui_comparison_action_record_and_play">Record &amp; Play</string>
+    <string name="ui_comparison_action_stop">Stop recording</string>
+    <string name="ui_comparison_action_start_recording">Start screen recording</string>
+    <string name="ui_comparison_action_play_only">Play without recording</string>
+    <string name="ui_comparison_action_return_mlbb">Return to Mobile Legends</string>
+    <string name="ui_comparison_symbol_play">▶</string>
+    <string name="ui_comparison_symbol_stop">■</string>
+    <string name="ui_comparison_symbol_arrow">↗</string>
+
+    <!-- State badges and messages -->
+    <string name="ui_comparison_badge_idle">AUTO</string>
+    <string name="ui_comparison_msg_idle">Target: 720p / 60 fps</string>
+    <string name="ui_comparison_badge_warning">BATTERY SAVER ON</string>
+    <string name="ui_comparison_msg_warning">Lightweight profile applied</string>
+    <string name="ui_comparison_badge_recording">● RECORDING</string>
+    <string name="ui_comparison_msg_recording">720p capture active</string>
+    <string name="ui_comparison_badge_missing">NOT INSTALLED</string>
+    <string name="ui_comparison_msg_missing">Screen recording still available</string>
+
+    <!-- Device check 2x2 grid (sample data) -->
+    <string name="ui_comparison_device_check_title">Device check</string>
+    <string name="ui_comparison_device_check_tag">02 / SAMPLE DATA</string>
+    <string name="ui_comparison_metric_ram_label">AVAILABLE RAM</string>
+    <string name="ui_comparison_metric_ram_value">2.4 / 6 GiB</string>
+    <string name="ui_comparison_metric_heat_label">HEAT</string>
+    <string name="ui_comparison_metric_heat_value">Normal</string>
+    <string name="ui_comparison_metric_display_label">DISPLAY</string>
+    <string name="ui_comparison_metric_display_value">90 Hz</string>
+    <string name="ui_comparison_metric_net_label">CONNECTION</string>
+    <string name="ui_comparison_metric_net_value">Wi-Fi</string>
+
+    <!-- Expandable recording setup -->
+    <string name="ui_comparison_profile_auto">Auto</string>
+    <string name="ui_comparison_profile_lightweight">Lightweight</string>
+    <string name="ui_comparison_summary_closed">▸ Recording setup · %1$s</string>
+    <string name="ui_comparison_summary_open">▾ Recording setup · %1$s</string>
+    <string name="ui_comparison_setup_idle">Sample setup: Landscape · Game audio · Floating stop off. Android asks for screen capture permission before recording.</string>
+    <string name="ui_comparison_setup_recording">Sample capture: Landscape · Game audio</string>
+    <string name="ui_comparison_action_record_only">Record without launching</string>
+
+    <!-- Local preview feedback -->
+    <string name="ui_comparison_feedback_default">Tap any button inside the mock deck to preview local feedback.</string>
+    <string name="ui_comparison_feedback_stop">Preview only: Stop recording ends capture in the Android app. Select Idle to compare the launch layout again.</string>
+    <string name="ui_comparison_feedback_record_only">Preview only: Android asks for screen capture permission before recording.</string>
+    <string name="ui_comparison_feedback_record_and_play">Preview only: Android asks for screen capture permission before TaDuwa starts capture and opens Mobile Legends.</string>
+    <string name="ui_comparison_feedback_play">Preview only: This opens Mobile Legends without starting a new recording.</string>
+</resources>

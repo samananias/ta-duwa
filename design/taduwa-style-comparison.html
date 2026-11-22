@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TaDuwa — Design Direction Study</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; color: #181c21; background: #eeeee8; font: 16px/1.45 system-ui, sans-serif; }
+  button { font: inherit; cursor: pointer; }
+  button:disabled { cursor: not-allowed; }
+  button:focus-visible, summary:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  .sheet { max-width: 1040px; margin: auto; padding: 26px clamp(12px, 4vw, 56px) 56px; }
+  .eyebrow, .panel-label, .badge, .readout small, .serial { font: 700 11px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .11em; text-transform: uppercase; }
+  .mast { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-bottom: 1px solid #b4b7ac; padding-bottom: 11px; }
+  .mast span:last-child { color: #4a5049; text-align: right; }
+  h1 { font-size: clamp(35px, 6.3vw, 78px); line-height: .98; letter-spacing: -.078em; margin: 25px 0 12px; }
+  .intro p { margin: 0; color: #424941; max-width: 58ch; }
+  .state-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; margin: 22px 0 23px; }
+  .state-picker .eyebrow { margin-right: 5px; }
+  .state-picker button { min-height: 48px; padding: 7px 12px; border: 1px solid #747b70; border-radius: 8px; background: #fafaf4; color: #181c21; font-size: 13px; font-weight: 750; }
+  .state-picker button[aria-pressed="true"] { background: #181c21; color: #fff; }
+  .state-picker button:focus-visible { outline-color: #181c21; }
+  .comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: clamp(18px, 4vw, 46px); }
+  .variant { min-width: 0; }
+  .variant-heading { margin-bottom: 10px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px 12px; }
+  .variant-heading h2 { margin: 0; font-size: 21px; letter-spacing: -.04em; }
+  .variant-heading .eyebrow { color: #4a5049; }
+  .device {
+    --bg: #0b192a; --panel: #15283c; --ink: #f4f7f6; --muted: #cbdde5; --line: #58758a;
+    --accent: #39e2b1; --on: #0b192a; --soft: #112335; --shadow: #050e19; --art: #39e2b1;
+    --warning: #f5c451; --record: #ff777a; --radius: 12px; --stroke: 1px;
+    color: var(--ink); background: var(--bg); padding: clamp(12px, 2.6vw, 24px); border: 2px solid var(--shadow);
+    border-radius: 22px; box-shadow: 0 7px 0 var(--shadow);
+  }
+  .bright {
+    --bg: #fff2d9; --panel: #fff8ea; --ink: #211b26; --muted: #554a59; --line: #211b26;
+    --accent: #d7fa62; --on: #211b26; --soft: #e8deff; --shadow: #211b26; --art: #6241a9;
+    --warning: #ffd477; --record: #ff979a; --radius: 5px; --stroke: 2px;
+    border-radius: 8px; box-shadow: 6px 7px 0 var(--shadow);
+  }
+  .app-header { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding-bottom: 14px; }
+  .logo { display: flex; align-items: center; gap: 9px; font-size: 22px; font-weight: 900; letter-spacing: -.07em; }
+  .mark { background: var(--accent); color: var(--on); width: 34px; height: 34px; flex: 0 0 34px; border-radius: 9px; display: grid; place-items: center; }
+  .bright .mark { border: 2px solid var(--ink); border-radius: 5px; }
+  .serial { text-align: right; color: var(--muted); }
+  .launch { position: relative; isolation: isolate; overflow: hidden; background: var(--panel); border: var(--stroke) solid var(--line); border-radius: var(--radius); padding: 15px; }
+  .launch .panel-label { position: relative; width: fit-content; max-width: 100%; background: var(--panel); color: var(--muted); padding-right: 5px; }
+  .launch h3 { position: relative; margin: 10px 0 4px; max-width: 100%; font-size: clamp(36px, 5vw, 59px); font-weight: 900; letter-spacing: -.085em; line-height: .97; }
+  .launch h3 span { background: var(--panel); padding-right: 4px; }
+  .launch .game { position: relative; width: fit-content; max-width: 100%; padding: 0 5px 0 0; margin: 0 0 15px; background: var(--panel); color: var(--muted); font-size: 14px; font-weight: 700; }
+  .art { position: absolute; z-index: -1; width: 47%; max-width: 180px; height: auto; right: 3px; top: 0; color: var(--art); opacity: .49; }
+  .bright .art { opacity: .83; }
+  .actions { display: grid; gap: 8px; }
+  .action { display: flex; align-items: center; justify-content: space-between; text-align: left; gap: 8px; min-height: 48px; padding: 7px 10px; border: var(--stroke) solid var(--line); border-radius: var(--radius); background: var(--soft); color: var(--ink); font-size: 14px; font-weight: 750; }
+  .action.primary { min-height: 52px; background: var(--accent); border-color: var(--on); color: var(--on); box-shadow: 0 3px 0 var(--shadow); }
+  .action.primary:focus-visible { outline-color: var(--ink); }
+  .bright .action.primary { box-shadow: 3px 3px 0 var(--shadow); }
+  .action.primary:not(:disabled):active { transform: translateY(2px); box-shadow: none; }
+  .action.primary[data-action="stop"] { background: var(--record); }
+  .action:disabled { color: var(--muted); background: var(--panel); border-style: dashed; box-shadow: none; }
+  .message { min-height: 48px; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; margin: 0; padding: 8px 0 0; font-size: 13px; color: var(--muted); }
+  .badge { display: inline-flex; gap: 5px; align-items: center; padding: 3px 6px; background: var(--accent); color: var(--on); border-radius: 4px; }
+  .badge[data-tone="warning"] { background: var(--warning); }
+  .badge[data-tone="record"] { background: var(--record); }
+  .badge[data-tone="neutral"] { background: var(--soft); color: var(--ink); border: 1px solid var(--line); }
+  .section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin: 17px 0 8px; }
+  .section-head h4 { font-size: 16px; margin: 0; letter-spacing: -.02em; }
+  .section-head .eyebrow { color: var(--muted); }
+  .metrics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); margin: 0; border: var(--stroke) solid var(--line); border-radius: var(--radius); overflow: hidden; background: var(--panel); }
+  .readout { min-width: 0; padding: 8px 10px; }
+  .readout:nth-child(odd) { border-right: var(--stroke) solid var(--line); }
+  .readout:nth-child(-n+2) { border-bottom: var(--stroke) solid var(--line); }
+  .readout dt { color: var(--muted); }
+  .readout dd { margin: 2px 0 0; font-size: 15px; font-weight: 800; overflow-wrap: anywhere; }
+  details { margin-top: 13px; padding: 0 10px; border: var(--stroke) solid var(--line); border-radius: var(--radius); background: var(--soft); }
+  summary { min-height: 48px; padding: 12px 0; cursor: pointer; font-size: 14px; font-weight: 750; }
+  details p { margin: 0 0 12px; font-size: 13px; color: var(--muted); }
+  .caption { margin: 15px 0 0; color: #424941; font-size: 14px; }
+  .feedback { min-height: 29px; color: #424941; margin: 18px 0 0; font-size: 13px; }
+  @media (max-width: 720px) { .comparison { grid-template-columns: minmax(0, 460px); justify-content: center; gap: 23px; } }
+  @media (max-width: 360px) { .art { width: 39%; } .serial { letter-spacing: .05em; } }
+</style>
+</head>
+<body>
+<svg width="0" height="0" aria-hidden="true" style="position:absolute" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <symbol id="gamepad" viewBox="0 0 32 24"><path d="M9 5h14c5 0 7 4 8 10 .9 4-2.1 6-4.6 3.7L22 15H10l-4.4 3.7C3.1 21 0 19 .9 15 2 9 4 5 9 5Z" fill="none" stroke="currentColor" stroke-width="2"/><path d="M6 10h7m-3.5-3.5v7" stroke="currentColor" stroke-width="2"/><circle cx="22" cy="10" r="1.5" fill="currentColor"/><circle cx="26" cy="12.5" r="1.5" fill="currentColor"/></symbol>
+    <symbol id="orbit" viewBox="0 0 170 133"><g fill="none" stroke="currentColor" stroke-width="1.4"><path d="M18 105 126 12l25 19-108 94Z M30 115 138 22 M42 125 151 31"/><circle cx="111" cy="63" r="42"/><circle cx="111" cy="63" r="34" stroke-dasharray="2 4"/><path d="M111 11v10m0 85v10M59 63h10m85 0h10M25 46h15m-7.5-7.5v15M146 106h15m-7.5-7.5v15"/></g><circle cx="111" cy="63" r="19" fill="currentColor"/><path d="m106 54 13 9-13 9Z" fill="var(--panel)"/></symbol>
+  </defs>
+</svg>
+<main class="sheet">
+  <header class="intro">
+    <div class="mast eyebrows"><span class="eyebrow">TaDuwa / Visual study</span><span class="eyebrow">Android · Concept 01</span></div>
+    <h1>Two looks. One deck.</h1>
+    <p>Same pre-match flow, two visual directions. Switch the sample state to see what each design prioritizes. This browser mockup does not launch games, capture your screen, or read your device.</p>
+  </header>
+  <div class="state-picker" role="group" aria-label="Sample state">
+    <span class="eyebrow" aria-hidden="true">Preview state</span>
+    <button type="button" data-state="idle" aria-pressed="true">Idle</button>
+    <button type="button" data-state="warning" aria-pressed="false">Battery Saver</button>
+    <button type="button" data-state="recording" aria-pressed="false">Recording</button>
+    <button type="button" data-state="missing" aria-pressed="false">Game missing</button>
+  </div>
+  <div class="comparison" id="comparison"></div>
+  <p class="feedback" id="feedback" role="status"></p>
+</main>
+<template id="variant">
+  <article class="variant">
+    <header class="variant-heading"><span class="eyebrow" data-edition></span><h2 data-title></h2></header>
+    <div class="device">
+      <header class="app-header"><div class="logo"><span class="mark"><svg width="23" height="19" aria-hidden="true"><use href="#gamepad"/></svg></span>TaDuwa</div><span class="serial">Duwa ta.<br>Play smart.</span></header>
+      <section class="launch">
+        <svg class="art" viewBox="0 0 170 133" aria-hidden="true"><use href="#orbit"/></svg>
+        <div class="panel-label">01 / Launch deck</div><h3><span>Duwa na.</span></h3>
+        <p class="game">Mobile Legends: Bang Bang</p>
+        <div class="actions">
+          <button type="button" class="action primary"><span data-primary></span><span aria-hidden="true" data-symbol></span></button>
+          <button type="button" class="action secondary"><span data-secondary></span><span aria-hidden="true">↗</span></button>
+        </div>
+        <p class="message"><span class="badge"></span><span data-message></span></p>
+      </section>
+      <div class="section-head"><h4>Device check</h4><span class="eyebrow">02 / Sample data</span></div>
+      <dl class="metrics">
+        <div class="readout"><dt><small>Available RAM</small></dt><dd>2.4 / 6 GiB</dd></div>
+        <div class="readout"><dt><small>Heat</small></dt><dd>Normal</dd></div>
+        <div class="readout"><dt><small>Display</small></dt><dd>90 Hz</dd></div>
+        <div class="readout"><dt><small>Connection</small></dt><dd>Wi-Fi</dd></div>
+      </dl>
+      <details><summary>Recording setup · <span data-profile></span></summary><p data-setup></p><button type="button" class="action solo" data-action="record-only">Record without launching</button></details>
+    </div>
+    <p class="caption"></p>
+  </article>
+</template>
+<script>
+  const variants = [
+    { edition: 'A / Recommended', title: 'Duwa Deck', theme: 'dark', caption: 'Navy housing, a mint action key, and subdued instrument readouts. The main action carries the neo-brutalist weight.' },
+    { edition: 'B / Alternative', title: 'Fiesta Grid', theme: 'bright', caption: 'Cream paper, lilac panels, thick ink rules, and a lime action key. More playful, with stronger outlines throughout.' }
+  ];
+  const states = {
+    idle: { badge: 'Auto', tone: 'accent', message: 'Target: 720p / 60 fps', profile: 'Auto' },
+    warning: { badge: 'Battery Saver on', tone: 'warning', message: 'Lightweight profile applied', profile: 'Lightweight' },
+    recording: { badge: '● Recording', tone: 'record', message: '720p capture active', profile: 'Auto' },
+    missing: { badge: 'Not installed', tone: 'neutral', message: 'Screen recording still available', profile: 'Auto' }
+  };
+  const cards = variants.map((variant) => {
+    const article = document.querySelector('#variant').content.firstElementChild.cloneNode(true);
+    article.querySelector('[data-edition]').textContent = variant.edition;
+    article.querySelector('[data-title]').textContent = variant.title;
+    article.querySelector('.device').classList.add(variant.theme);
+    article.querySelector('.caption').textContent = variant.caption;
+    document.querySelector('#comparison').append(article);
+    return article;
+  });
+  const feedback = document.querySelector('#feedback');
+  function render(key, note = '') {
+    const state = states[key];
+    const recording = key === 'recording';
+    const missing = key === 'missing';
+    document.querySelectorAll('[data-state]').forEach((button) => button.setAttribute('aria-pressed', button.dataset.state === key));
+    cards.forEach((card) => {
+      const set = (selector, value) => { card.querySelector(selector).textContent = value; };
+      const primary = card.querySelector('.primary');
+      const secondary = card.querySelector('.secondary');
+      primary.dataset.action = recording ? 'stop' : missing ? 'record-only' : 'record-and-play';
+      secondary.dataset.action = 'play';
+      secondary.disabled = missing;
+      card.querySelector('.solo').hidden = recording || missing;
+      card.querySelector('.badge').dataset.tone = state.tone;
+      set('.badge', state.badge);
+      set('[data-message]', state.message);
+      set('[data-primary]', recording ? 'Stop recording' : missing ? 'Start screen recording' : 'Record & Play');
+      set('[data-secondary]', recording ? 'Return to Mobile Legends' : 'Play without recording');
+      set('[data-symbol]', recording ? '■' : '▶');
+      set('[data-profile]', state.profile);
+      set('[data-setup]', recording ? 'Sample capture: Landscape · Game audio' : 'Sample setup: Landscape · Game audio · Floating stop off. Android asks for screen capture permission before recording.');
+    });
+    feedback.textContent = note;
+  }
+  document.querySelector('.state-picker').addEventListener('click', (event) => {
+    const button = event.target.closest('[data-state]');
+    if (button) render(button.dataset.state);
+  });
+  document.querySelector('#comparison').addEventListener('click', (event) => {
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    const responses = {
+      stop: 'Preview only: Stop recording ends capture in the Android app. Select Idle to compare the launch layout again.',
+      'record-only': 'Preview only: Android asks for screen capture permission before recording.',
+      'record-and-play': 'Preview only: Android asks for screen capture permission before TaDuwa starts capture and opens Mobile Legends.',
+      play: 'Preview only: This opens Mobile Legends without starting a new recording.'
+    };
+    feedback.textContent = responses[button.dataset.action];
+  });
+  render('idle');
+</script>
+</body>
+</html>

@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">TaDuwa</string>
+    <string name="tagline">Duwa ta. Play smart.</string>
+    <string name="status_pill_ready">READY</string>
+    <string name="status_pill_warm">WARM</string>
+    <string name="status_pill_recording">REC</string>
+    <string name="status_pill_paused">PAUSED</string>
+
+    <!-- Section 01: Play Hub -->
+    <string name="section_launch_title">Play Hub</string>
+    <string name="game_mlbb_name">Mobile Legends: Bang Bang</string>
+    <string name="launch_note">Launches Mobile Legends: Bang Bang normally without modifying the game.</string>
+    <string name="mlbb_not_installed">Mobile Legends: Bang Bang isn\u2019t installed on this phone yet. Screen-only recording is still available.</string>
+    <string name="safety_override_note">%1$s. Recording target only — Play only is unaffected.</string>
+    <string name="btn_record_and_launch">Record &amp; Play</string>
+    <string name="btn_record_only_missing">Start screen recording</string>
+    <string name="btn_launch_mlbb">Play only</string>
+    <string name="btn_play_only_unavailable">Play only (game not installed)</string>
+    <string name="btn_return_mlbb">Return to Mobile Legends</string>
+    <string name="btn_pause_recording">Pause</string>
+    <string name="btn_resume_recording">Resume</string>
+    <string name="btn_take_screenshot">Screenshot</string>
+
+    <!-- Section 02: Device check -->
+    <string name="section_ready_title">Device check</string>
+    <string name="tile_label_ram">MEMORY</string>
+    <string name="tile_label_heat">THERMAL</string>
+    <string name="tile_label_display">DISPLAY &amp; POWER</string>
+    <string name="tile_label_network">NETWORK</string>
+    <string name="device_details_closed">Device details +</string>
+    <string name="device_details_open">Device details -</string>
+    <string name="btn_refresh">Refresh</string>
+    <string name="btn_internet_settings">Internet</string>
+    <string name="btn_dnd_settings">Focus / DND</string>
+    <string name="ready_loading">Checking…</string>
+
+    <!-- Connection check -->
+    <string name="connection_disclaimer">3-connection public TCP handshake check (1.1.1.1:443) — NOT Mobile Legends in-game ping.</string>
+    <string name="connection_idle">Tap Run TCP Check to measure basic TCP handshake latency.</string>
+    <string name="connection_running">Testing TCP handshake (3 attempts)…</string>
+    <string name="btn_check_connection">Run TCP Check</string>
+
+    <!-- Section 03: Recording setup drawer -->
+    <string name="section_recording_title">Recording setup</string>
+    <string name="studio_summary_closed">%1$s · %2$s +</string>
+    <string name="studio_summary_open">%1$s · %2$s -</string>
+    <string name="label_mode">Quality mode</string>
+    <string name="label_orientation">Target orientation</string>
+    <string name="audio_row_closed">Audio · %1$s (preference) +</string>
+    <string name="audio_row_open">Audio · %1$s (preference) -</string>
+    <string name="audio_preference_note">Preference only — Android or the game may restrict audio capture depending on permissions and app policy.</string>
+    <string name="mode_balanced_30">Smooth 30</string>
+    <string name="mode_auto">Auto (60)</string>
+    <string name="mode_lightweight">Lightweight</string>
+    <string name="mode_high_fps">High FPS</string>
+    <string name="orient_landscape">Landscape (MLBB)</string>
+    <string name="orient_portrait">Portrait</string>
+    <string name="audio_game">Game Audio</string>
+    <string name="audio_mic">Mic / Speaker</string>
+    <string name="audio_mute">Mute</string>
+    <string name="pop_icon_on">Floating Pop Icon: ON (Tap to change)</string>
+    <string name="pop_icon_off">Floating Pop Icon: OFF (Tap to enable)</string>
+    <string name="pop_icon_needs_permission">Floating Pop Icon: Grant overlay permission</string>
+    <string name="pop_icon_note">Shows the compact [+] Pop Icon over MLBB while recording and stays ready for New Record until dragged to bottom X.</string>
+    <string name="target_profile_format">Target (not measured output): %1$s · %2$s [%3$s]</string>
+    <string name="mode_balanced_note">Gameplay-first default: locks recording to 720p/30 FPS (halving GPU and encoder load vs. 60 FPS) to reduce game frame drops.</string>
+    <string name="mode_auto_note">Auto (60): prefers 720p/60 on >=6 GiB phones with healthy memory and heat; uses more GPU/encoder headroom than Smooth 30.</string>
+    <string name="mode_lightweight_note">Lightweight: targets 480p/24 FPS (480p/30 fallback) to keep heat and memory pressure minimal.</string>
+    <string name="mode_high_fps_note">Experimental opt-in: tries 720p/120 (then 90/60) only with >=120 Hz display, >=8 GiB RAM, >=2 GiB free, healthy heat, and hardware H.264 support.</string>
+    <string name="btn_start_recording">Record screen only</string>
+    <string name="btn_stop_recording">Stop recording</string>
+    <string name="recording_idle">Recorder idle. Saves local MP4 under Movies/TaDuwa.</string>
+    <string name="recording_active">Recording active (%1$dx%2$d @ %3$d FPS).</string>
+    <string name="recording_paused">Recording paused (%1$dx%2$d @ %3$d FPS).</string>
+    <string name="recording_stopped_saved">Saved to Movies/TaDuwa (%1$s).</string>
+    <string name="recording_stopped_external">Recording stopped by system or lock screen.</string>
+    <string name="recording_permission_denied">Screen capture permission is required to record.</string>
+    <string name="recording_audio_denied_fallback">Mic/audio permission denied; tap Start again or choose Mute.</string>
+    <string name="recording_pause_unsupported">Pause is not supported on this device encoder.</string>
+    <string name="recording_error">Recording could not start: %1$s</string>
+    <string name="toast_saved_from_pop">TaDuwa saved %1$s to Movies/TaDuwa</string>
+    <string name="toast_screenshot_saved">Saved screenshot %1$s to Pictures/TaDuwa</string>
+    <string name="toast_screenshot_failed">Could not capture screenshot cleanly</string>
+
+    <!-- Foreground notification -->
+    <string name="notification_channel_name">TaDuwa Screen Recorder</string>
+    <string name="notification_title">TaDuwa recording</string>
+    <string name="notification_text">Capturing %1$dx%2$d at %3$d FPS to Movies/TaDuwa</string>
+    <string name="notification_text_paused">Paused — tap Resume in Pop Icon or notification</string>
+    <string name="notification_action_pause">Pause</string>
+    <string name="notification_action_resume">Resume</string>
+    <string name="notification_action_stop">Stop</string>
+</resources>
