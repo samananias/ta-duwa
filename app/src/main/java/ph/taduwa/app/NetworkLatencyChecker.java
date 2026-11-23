@@ -11,8 +11,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Runs an optional 3-connection TCP handshake probe against a public endpoint.
- * Results represent basic TCP setup latency only — NOT Mobile Legends ping.
+ * Runs optional TCP handshake probes and multi-sample jitter/stability checks.
+ * Results represent public TCP responsiveness only — NOT Mobile Legends ping.
  */
 public final class NetworkLatencyChecker {
 
@@ -20,9 +20,15 @@ public final class NetworkLatencyChecker {
     public static final int DEFAULT_PORT = 443;
     public static final int ATTEMPT_COUNT = 3;
     public static final int TIMEOUT_MS = 3000;
+    public static final int STABILITY_ATTEMPT_COUNT = 12;
+    public static final long STABILITY_INTERVAL_MS = 180L;
 
     public interface Callback {
         void onComplete(ProbeResult result);
+    }
+
+    public interface StabilityCallback {
+        void onComplete(StabilityResult result);
     }
 
     public static final class ProbeResult {
@@ -57,6 +63,55 @@ public final class NetworkLatencyChecker {
         }
     }
 
+    public static final class StabilityResult {
+        public final int succeeded;
+        public final int total;
+        public final long minMs;
+        public final long avgMs;
+        public final long maxMs;
+        public final long jitterMs;
+        public final int spikeCount;
+        public final String rating;
+
+        public StabilityResult(
+                int succeeded,
+                int total,
+                long minMs,
+                long avgMs,
+                long maxMs,
+                long jitterMs,
+                int spikeCount,
+                String rating) {
+            this.succeeded = succeeded;
+            this.total = total;
+            this.minMs = minMs;
+            this.avgMs = avgMs;
+            this.maxMs = maxMs;
+            this.jitterMs = jitterMs;
+            this.spikeCount = spikeCount;
+            this.rating = rating;
+        }
+
+        public String formatDisplayText() {
+            if (succeeded == 0) {
+                return "Stability: " + rating + " (0/" + total + " connected to "
+                        + DEFAULT_HOST + ":" + DEFAULT_PORT + ").";
+            }
+            return String.format(
+                    Locale.US,
+                    "Stability: %s\nAvg %d ms (min %d, max %d ms) | Jitter %d ms | Spikes: %d | %d/%d ok\n"
+                            + "Public TCP stability test (1.1.1.1:443) — measures jitter & drops, not MLBB server ping.",
+                    rating,
+                    avgMs,
+                    minMs,
+                    maxMs,
+                    jitterMs,
+                    spikeCount,
+                    succeeded,
+                    total);
+        }
+    }
+
     private final ExecutorService executor = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "TaDuwa-TcpProbe");
         thread.setDaemon(true);
@@ -71,6 +126,25 @@ public final class NetworkLatencyChecker {
                 samples[i] = measureSingleTcpHandshake(DEFAULT_HOST, DEFAULT_PORT, TIMEOUT_MS);
             }
             ProbeResult result = summarizeLatencies(samples);
+            mainHandler.post(() -> callback.onComplete(result));
+        });
+    }
+
+    public void runStabilityTest(StabilityCallback callback) {
+        executor.execute(() -> {
+            long[] samples = new long[STABILITY_ATTEMPT_COUNT];
+            for (int i = 0; i < STABILITY_ATTEMPT_COUNT; i++) {
+                samples[i] = measureSingleTcpHandshake(DEFAULT_HOST, DEFAULT_PORT, TIMEOUT_MS);
+                if (i + 1 < STABILITY_ATTEMPT_COUNT) {
+                    try {
+                        Thread.sleep(STABILITY_INTERVAL_MS);
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        break;
+                    }
+                }
+            }
+            StabilityResult result = summarizeStability(samples);
             mainHandler.post(() -> callback.onComplete(result));
         });
     }
@@ -108,6 +182,62 @@ public final class NetworkLatencyChecker {
                 min,
                 Math.round((double) sum / ok),
                 max);
+    }
+
+    /**
+     * Pure jitter and uniformity analyzer over multi-sample TCP RTTs.
+     */
+    public static StabilityResult summarizeStability(long[] samplesMs) {
+        if (samplesMs == null || samplesMs.length == 0) {
+            return new StabilityResult(0, 0, -1, -1, -1, -1, 0, "OFFLINE / FAILED");
+        }
+        ProbeResult basic = summarizeLatencies(samplesMs);
+        if (basic.succeeded == 0) {
+            return new StabilityResult(0, samplesMs.length, -1, -1, -1, -1, 0, "OFFLINE / FAILED");
+        }
+
+        long deltaSum = 0;
+        int deltaCount = 0;
+        long prevValid = -1;
+        int spikes = 0;
+        long spikeThreshold = Math.min(basic.minMs + 35L, 100L);
+        if (basic.minMs >= 65L) {
+            spikeThreshold = basic.minMs + 35L;
+        }
+
+        for (long sample : samplesMs) {
+            if (sample < 0) {
+                continue;
+            }
+            if (sample >= Math.max(basic.minMs + 35L, 100L) || (sample - basic.minMs >= 35L)) {
+                spikes++;
+            }
+            if (prevValid >= 0) {
+                deltaSum += Math.abs(sample - prevValid);
+                deltaCount++;
+            }
+            prevValid = sample;
+        }
+
+        long jitterMs = deltaCount > 0 ? Math.round((double) deltaSum / deltaCount) : 0L;
+        String rating;
+        if (basic.succeeded < samplesMs.length || jitterMs > 25L || spikes >= 2) {
+            rating = "SPIKY / UNSTABLE";
+        } else if (jitterMs > 8L || spikes == 1) {
+            rating = "MODERATE JITTER";
+        } else {
+            rating = "UNIFORM / STABLE";
+        }
+
+        return new StabilityResult(
+                basic.succeeded,
+                samplesMs.length,
+                basic.minMs,
+                basic.avgMs,
+                basic.maxMs,
+                jitterMs,
+                spikes,
+                rating);
     }
 
     private static long measureSingleTcpHandshake(String host, int port, int timeoutMs) {

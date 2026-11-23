@@ -42,4 +42,29 @@ public class NetworkLatencyCheckerTest {
         assertEquals(-1L, result.avgMs);
         assertTrue(result.formatDisplayText().contains("0/3"));
     }
+
+    @Test
+    public void summarizeStability_classifiesUniformModerateSpikyAndOffline() {
+        NetworkLatencyChecker.StabilityResult uniform = NetworkLatencyChecker.summarizeStability(
+                new long[] { 18L, 20L, 19L, 21L, 18L, 19L });
+        assertEquals("UNIFORM / STABLE", uniform.rating);
+        assertEquals(0, uniform.spikeCount);
+        assertTrue(uniform.jitterMs <= 8L);
+
+        NetworkLatencyChecker.StabilityResult spiky = NetworkLatencyChecker.summarizeStability(
+                new long[] { 20L, 120L, 22L, 140L, 19L });
+        assertEquals("SPIKY / UNSTABLE", spiky.rating);
+        assertEquals(2, spiky.spikeCount);
+        assertTrue(spiky.jitterMs > 25L);
+
+        NetworkLatencyChecker.StabilityResult partialLoss = NetworkLatencyChecker.summarizeStability(
+                new long[] { 20L, -1L, 22L, 21L });
+        assertEquals("SPIKY / UNSTABLE", partialLoss.rating);
+        assertEquals(3, partialLoss.succeeded);
+
+        NetworkLatencyChecker.StabilityResult offline = NetworkLatencyChecker.summarizeStability(
+                new long[] { -1L, -1L });
+        assertEquals("OFFLINE / FAILED", offline.rating);
+        assertEquals(0, offline.succeeded);
+    }
 }

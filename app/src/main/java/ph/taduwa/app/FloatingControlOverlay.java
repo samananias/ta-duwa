@@ -54,8 +54,8 @@ public final class FloatingControlOverlay {
     private static final long DIM_DELAY_MS = 3000L;
     private static final long AUTO_COLLAPSE_MS = 4500L;
     private static final int DISMISS_TARGET_DP = 60;
-    private static final int DISMISS_BOTTOM_MARGIN_DP = 28;
-    private static final int DISMISS_HIT_RADIUS_DP = 64;
+    private static final int DISMISS_BOTTOM_MARGIN_DP = 44;
+    private static final int DISMISS_HIT_RADIUS_DP = 84;
 
     private final Context context;
     private final WindowManager windowManager;
@@ -237,9 +237,16 @@ public final class FloatingControlOverlay {
         }
         int targetCenterX = screenWidth / 2;
         int targetCenterY = screenHeight - bottomMarginPx - (targetSizePx / 2);
-        long dx = (long) floaterCenterX - targetCenterX;
-        long dy = (long) floaterCenterY - targetCenterY;
-        return (dx * dx + dy * dy) <= ((long) hitRadiusPx * hitRadiusPx);
+        return isWithinDistance(floaterCenterX, floaterCenterY, targetCenterX, targetCenterY, hitRadiusPx);
+    }
+
+    static boolean isWithinDistance(int x1, int y1, int x2, int y2, int radiusPx) {
+        if (radiusPx <= 0) {
+            return false;
+        }
+        long dx = (long) x1 - x2;
+        long dy = (long) y1 - y2;
+        return (dx * dx + dy * dy) <= ((long) radiusPx * radiusPx);
     }
 
     private void buildViewHierarchy() {
@@ -332,6 +339,7 @@ public final class FloatingControlOverlay {
             }
         });
         idleExpandedPanel.addView(recordNewButton);
+        idleExpandedPanel.addView(createCloseButton());
         idleExpandedPanel.addView(createCollapseButton(lilacColor));
         rootView.addView(idleExpandedPanel);
 
@@ -466,6 +474,26 @@ public final class FloatingControlOverlay {
         return collapseButton;
     }
 
+    private LinearLayout createCloseButton() {
+        LinearLayout closeButton = new LinearLayout(context);
+        closeButton.setOrientation(LinearLayout.HORIZONTAL);
+        closeButton.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        lp.setMarginEnd(dp(5));
+        closeButton.setLayoutParams(lp);
+        closeButton.setClickable(true);
+        closeButton.setFocusable(true);
+        closeButton.setContentDescription(context.getString(R.string.fiesta_pop_cd_close));
+        closeButton.setBackground(createActionTileBg(coralStopColor, inkColor));
+        closeButton.addView(createDrawableView(dp(18), new CloseCrossDrawable(inkColor)));
+        closeButton.setOnClickListener(v -> {
+            if (actionListener != null) {
+                actionListener.onDismissRequested();
+            }
+        });
+        return closeButton;
+    }
+
     private GradientDrawable createActionTileBg(int fillColor, int strokeColor) {
         GradientDrawable gd = new GradientDrawable();
         gd.setColor(fillColor);
@@ -547,10 +575,13 @@ public final class FloatingControlOverlay {
                             layoutParams.x = startX + dx;
                             layoutParams.y = startY + dy;
                             clampPositionToScreen();
-                            updateDismissTargetHighlight();
+                            updateDismissTargetHighlight(event.getRawX(), event.getRawY());
                         }
                         return true;
                     case MotionEvent.ACTION_UP:
+                        if (dragging) {
+                            updateDismissTargetHighlight(event.getRawX(), event.getRawY());
+                        }
                         removeDismissTarget();
                         if (!dragging) {
                             inDismissZone = false;
@@ -605,29 +636,48 @@ public final class FloatingControlOverlay {
         }
     }
 
-    private void updateDismissTargetHighlight() {
+    private void updateDismissTargetHighlight(float rawX, float rawY) {
         if (rootView == null || layoutParams == null || dismissTargetDrawable == null) {
             return;
         }
-        int[] screen = readScreenSize();
-        int fw = rootView.getWidth() > 0 ? rootView.getWidth() : dp(50);
-        int fh = rootView.getHeight() > 0 ? rootView.getHeight() : dp(50);
-        int centerX = layoutParams.x + (fw / 2);
-        int centerY = layoutParams.y + (fh / 2);
+        int hitRadiusPx = dp(DISMISS_HIT_RADIUS_DP);
+        boolean nowInside;
+        if (dismissView != null && dismissView.getWidth() > 0 && dismissView.getHeight() > 0) {
+            int[] dismissLoc = new int[2];
+            dismissView.getLocationOnScreen(dismissLoc);
+            int targetCenterX = dismissLoc[0] + (dismissView.getWidth() / 2);
+            int targetCenterY = dismissLoc[1] + (dismissView.getHeight() / 2);
 
-        boolean nowInside = isInsideDismissZone(
-                centerX,
-                centerY,
-                screen[0],
-                screen[1],
-                dp(DISMISS_BOTTOM_MARGIN_DP),
-                dp(DISMISS_TARGET_DP),
-                dp(DISMISS_HIT_RADIUS_DP));
+            int[] floaterLoc = new int[2];
+            rootView.getLocationOnScreen(floaterLoc);
+            int floaterW = rootView.getWidth() > 0 ? rootView.getWidth() : dp(50);
+            int floaterH = rootView.getHeight() > 0 ? rootView.getHeight() : dp(50);
+            int floaterCenterX = floaterLoc[0] + (floaterW / 2);
+            int floaterCenterY = floaterLoc[1] + (floaterH / 2);
+
+            nowInside = isWithinDistance(floaterCenterX, floaterCenterY, targetCenterX, targetCenterY, hitRadiusPx)
+                    || isWithinDistance(Math.round(rawX), Math.round(rawY), targetCenterX, targetCenterY, hitRadiusPx);
+        } else {
+            int[] screen = readScreenSize();
+            nowInside = isInsideDismissZone(
+                    Math.round(rawX),
+                    Math.round(rawY),
+                    screen[0],
+                    screen[1],
+                    dp(DISMISS_BOTTOM_MARGIN_DP),
+                    dp(DISMISS_TARGET_DP),
+                    hitRadiusPx);
+        }
         if (nowInside != inDismissZone) {
             inDismissZone = nowInside;
             dismissTargetDrawable.setHighlighted(nowInside);
+            if (dismissView != null) {
+                float scale = nowInside ? 1.18f : 1.0f;
+                dismissView.setScaleX(scale);
+                dismissView.setScaleY(scale);
+            }
             if (nowInside) {
-                rootView.performHapticFeedback(HapticFeedbackConstants.CLOCK_TICK);
+                rootView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY);
             }
         }
     }
@@ -1028,6 +1078,49 @@ public final class FloatingControlOverlay {
         @Override
         public void setColorFilter(ColorFilter colorFilter) {
             strokePaint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Bold ink X glyph for dismissing the idle Pop Icon from its expanded panel.
+     */
+    private static final class CloseCrossDrawable extends Drawable {
+        private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        CloseCrossDrawable(int inkColor) {
+            crossPaint.setStyle(Paint.Style.STROKE);
+            crossPaint.setStrokeCap(Paint.Cap.ROUND);
+            crossPaint.setColor(inkColor);
+            crossPaint.setStrokeWidth(2.8f);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) {
+                return;
+            }
+            canvas.save();
+            canvas.translate(b.left, b.top);
+            canvas.scale(b.width() / 24f, b.height() / 24f);
+            canvas.drawLine(6f, 6f, 18f, 18f, crossPaint);
+            canvas.drawLine(18f, 6f, 6f, 18f, crossPaint);
+            canvas.restore();
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            crossPaint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            crossPaint.setColorFilter(colorFilter);
         }
 
         @Override

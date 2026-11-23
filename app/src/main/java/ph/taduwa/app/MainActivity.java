@@ -38,7 +38,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private TextView tvHeaderStatusPill;
     private TextView tvReadyRam;
     private TextView tvReadyThermal;
-    private TextView tvReadyBatterySaver;
     private TextView tvReadyDisplay;
     private TextView tvReadyNetwork;
     private TextView tvReadyAdvisory;
@@ -70,6 +69,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private TextView tvMlbbStatus;
     private Button btnLaunchMlbb;
     private Button btnRecordAndLaunch;
+    private TextView btnOpenGameBoost;
 
     private SmartRecordingProfileSelector.Mode selectedMode = SmartRecordingProfileSelector.Mode.BALANCED_30;
     private SmartRecordingProfileSelector.AudioMode selectedAudioMode =
@@ -85,6 +85,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private NetworkLatencyChecker latencyChecker;
     private boolean launchMlbbAfterConsent = false;
     private boolean notificationPromptRequested = false;
+    private ShizukuBoostManager boostManager;
+    private final ShizukuBoostManager.StateListener shizukuStateListener = this::updateGameBoostBanner;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -96,7 +98,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             audioOpen = savedInstanceState.getBoolean(KEY_AUDIO_OPEN, false);
         }
 
-        applySystemBarInsets();
+        applySystemBarInsetsTo(findViewById(R.id.layoutMainContent));
         bindViews();
         selectedMode = ScreenRecordingService.loadModePref(this);
         preferLandscape = ScreenRecordingService.loadPreferLandscapePref(this);
@@ -104,6 +106,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         showPopIcon = ScreenRecordingService.loadShowPopIconPref(this);
         codecChecker = new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
         latencyChecker = new NetworkLatencyChecker();
+        boostManager = ShizukuBoostManager.getInstance(this);
+        boostManager.ensureInitialized();
 
         wireListeners();
         ScreenRecordingService.setListener(this);
@@ -123,8 +127,18 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     protected void onResume() {
         super.onResume();
         ScreenRecordingService.setListener(this);
+        boostManager.addStateListener(shizukuStateListener);
+        updateGameBoostBanner(boostManager.refreshState());
         refreshReadinessAndProfile();
         syncRecordingButtons();
+    }
+
+    @Override
+    protected void onPause() {
+        if (boostManager != null) {
+            boostManager.removeStateListener(shizukuStateListener);
+        }
+        super.onPause();
     }
 
     @Override
@@ -138,22 +152,24 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     @Override
     protected void onDestroy() {
         ScreenRecordingService.setListener(null);
+        if (boostManager != null) {
+            boostManager.removeStateListener(shizukuStateListener);
+        }
         if (latencyChecker != null) {
             latencyChecker.shutdown();
         }
         super.onDestroy();
     }
 
-    private void applySystemBarInsets() {
-        View mainContent = findViewById(R.id.layoutMainContent);
-        if (mainContent == null) {
+    static void applySystemBarInsetsTo(View contentView) {
+        if (contentView == null) {
             return;
         }
-        final int baseLeft = mainContent.getPaddingStart();
-        final int baseTop = mainContent.getPaddingTop();
-        final int baseRight = mainContent.getPaddingEnd();
-        final int baseBottom = mainContent.getPaddingBottom();
-        mainContent.setOnApplyWindowInsetsListener((v, insets) -> {
+        final int baseLeft = contentView.getPaddingStart();
+        final int baseTop = contentView.getPaddingTop();
+        final int baseRight = contentView.getPaddingEnd();
+        final int baseBottom = contentView.getPaddingBottom();
+        contentView.setOnApplyWindowInsetsListener((v, insets) -> {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
                 Insets bars = insets.getInsets(
                         WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
@@ -167,7 +183,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             }
             return insets;
         });
-        mainContent.requestApplyInsets();
+        contentView.requestApplyInsets();
     }
 
     @SuppressWarnings("deprecation")
@@ -184,7 +200,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         tvHeaderStatusPill = findViewById(R.id.tvHeaderStatusPill);
         tvReadyRam = findViewById(R.id.tvReadyRam);
         tvReadyThermal = findViewById(R.id.tvReadyThermal);
-        tvReadyBatterySaver = findViewById(R.id.tvReadyBatterySaver);
         tvReadyDisplay = findViewById(R.id.tvReadyDisplay);
         tvReadyNetwork = findViewById(R.id.tvReadyNetwork);
         tvReadyAdvisory = findViewById(R.id.tvReadyAdvisory);
@@ -216,9 +231,12 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         tvMlbbStatus = findViewById(R.id.tvMlbbStatus);
         btnLaunchMlbb = findViewById(R.id.btnLaunchMlbb);
         btnRecordAndLaunch = findViewById(R.id.btnRecordAndLaunch);
+        btnOpenGameBoost = findViewById(R.id.btnOpenGameBoost);
     }
 
     private void wireListeners() {
+        btnOpenGameBoost.setOnClickListener(
+                v -> startActivity(new Intent(this, GameBoostActivity.class)));
         findViewById(R.id.btnRefreshReadiness).setOnClickListener(v -> refreshReadinessAndProfile());
         findViewById(R.id.btnInternetSettings)
                 .setOnClickListener(v -> DeviceReadinessDiagnostics.openInternetSettings(this));
@@ -281,8 +299,10 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                 DeviceReadinessDiagnostics.collect(this, preferLandscape);
         tvReadyRam.setText(report.ramSummary);
         tvReadyThermal.setText(report.thermalSummary);
-        tvReadyBatterySaver.setText(report.batterySaverSummary);
-        tvReadyDisplay.setText(report.displaySummary);
+        tvReadyDisplay.setText(getString(
+                R.string.ready_display_power_format,
+                report.displaySummary,
+                report.batterySaverSummary));
         tvReadyNetwork.setText(report.networkSummary);
 
         if (codecChecker == null) {
@@ -477,8 +497,36 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     }
 
     private void applySelectableButtonStyle(Button button, boolean selected) {
+        styleSelectableButton(button, selected);
+    }
+
+    static void styleSelectableButton(Button button, boolean selected) {
         button.setBackgroundResource(selected ? R.drawable.bg_mode_selected : R.drawable.bg_mode_unselected);
-        button.setTextColor(getColor(selected ? R.color.fiesta_panel : R.color.fiesta_ink));
+        button.setTextColor(button.getContext().getColor(selected ? R.color.fiesta_panel : R.color.fiesta_ink));
+    }
+
+    private void updateGameBoostBanner(ShizukuBoostManager.ShizukuState state) {
+        if (btnOpenGameBoost == null) {
+            return;
+        }
+        switch (state) {
+            case NOT_RUNNING:
+                btnOpenGameBoost.setText(R.string.boost_home_not_running);
+                break;
+            case PERMISSION_NEEDED:
+                btnOpenGameBoost.setText(R.string.boost_home_permission);
+                break;
+            case CONNECTING:
+            case READY:
+                String profileLabel = getString(
+                        GameBoostActivity.profileShortLabelRes(boostManager.getSavedProfile()));
+                btnOpenGameBoost.setText(getString(R.string.boost_home_ready, profileLabel));
+                break;
+            case NOT_INSTALLED:
+            default:
+                btnOpenGameBoost.setText(R.string.boost_home_setup);
+                break;
+        }
     }
 
     private GradientDrawable createFiestaActionDrawable(int fillColorRes) {
@@ -603,6 +651,9 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     }
 
     private void launchMlbbWithFeedback() {
+        if (boostManager != null) {
+            boostManager.applyPreLaunchBoostIfEnabled();
+        }
         if (!DeviceReadinessDiagnostics.launchMlbb(this)) {
             tvMlbbStatus.setText(R.string.mlbb_not_installed);
             tvMlbbStatus.setVisibility(View.VISIBLE);

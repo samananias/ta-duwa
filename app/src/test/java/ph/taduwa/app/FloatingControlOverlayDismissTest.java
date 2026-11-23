@@ -27,4 +27,12 @@ public class FloatingControlOverlayDismissTest {
         assertFalse(FloatingControlOverlay.isInsideDismissZone(0, 0, 1080, 0, 84, 180, 192));
         assertFalse(FloatingControlOverlay.isInsideDismissZone(540, 2226, 1080, 2400, 84, 180, 0));
     }
+
+    @Test
+    public void isWithinDistance_matchesRealScreenLocationOnScreen() {
+        assertTrue(FloatingControlOverlay.isWithinDistance(540, 2090, 540, 2110, 210));
+        assertTrue(FloatingControlOverlay.isWithinDistance(700, 2110, 540, 2110, 210));
+        assertFalse(FloatingControlOverlay.isWithinDistance(540, 1800, 540, 2110, 210));
+        assertFalse(FloatingControlOverlay.isWithinDistance(540, 2110, 540, 2110, 0));
+    }
 }

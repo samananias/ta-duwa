@@ -28,6 +28,7 @@
     <string name="tile_label_heat">THERMAL</string>
     <string name="tile_label_display">DISPLAY &amp; POWER</string>
     <string name="tile_label_network">NETWORK</string>
+    <string name="ready_display_power_format">%1$s\n%2$s</string>
     <string name="device_details_closed">Device details +</string>
     <string name="device_details_open">Device details -</string>
     <string name="btn_refresh">Refresh</string>
@@ -82,6 +83,61 @@
     <string name="toast_saved_from_pop">TaDuwa saved %1$s to Movies/TaDuwa</string>
     <string name="toast_screenshot_saved">Saved screenshot %1$s to Pictures/TaDuwa</string>
     <string name="toast_screenshot_failed">Could not capture screenshot cleanly</string>
+
+    <!-- Game Boost (Shizuku) -->
+    <string name="boost_home_setup">Shizuku Game Boost · Tap to set up ></string>
+    <string name="boost_home_not_running">Shizuku Game Boost · Open Shizuku to start ></string>
+    <string name="boost_home_permission">Shizuku Game Boost · Tap to grant permission ></string>
+    <string name="boost_home_ready">Shizuku Game Boost · %1$s ></string>
+    <string name="boost_title">Game Boost</string>
+    <string name="boost_back">&lt; Back</string>
+    <string name="boost_pill_setup">SETUP</string>
+    <string name="boost_pill_off">IDLE</string>
+    <string name="boost_pill_perm">GRANT</string>
+    <string name="boost_pill_connecting">LINK</string>
+    <string name="boost_pill_ready">READY</string>
+    <string name="boost_bridge_title">Shizuku bridge</string>
+    <string name="boost_status_not_installed">Shizuku is not installed yet. Install the Shizuku app and start it via Wireless Debugging (no root needed).</string>
+    <string name="boost_status_not_running">Shizuku is installed, but its background service is stopped. Open Shizuku and tap Start via Wireless debugging.</string>
+    <string name="boost_status_permission">Shizuku is running! Tap Grant Permission below so TaDuwa can apply real Android game controls.</string>
+    <string name="boost_status_connecting">Connecting to Shizuku worker service…</string>
+    <string name="boost_status_ready">Shizuku is connected and ready for real non-root boost commands.</string>
+    <string name="boost_setup_steps">Quick setup (one time after reboot):\n1. Install Shizuku and enable Wireless debugging in Developer options.\n2. Open Shizuku -> Pairing -> Start.\n3. Return here and tap Grant Permission.</string>
+    <string name="boost_btn_open_shizuku">Open / Get Shizuku</string>
+    <string name="boost_btn_grant">Grant Shizuku Permission</string>
+    <string name="boost_btn_probe">Run Device Capability Check</string>
+    <string name="boost_section_profile">MLBB performance profile</string>
+    <string name="boost_profile_off">Off</string>
+    <string name="boost_profile_perf">Performance</string>
+    <string name="boost_profile_gpu85" formatted="false">Smooth GPU (85%)</string>
+    <string name="boost_profile_gpu75" formatted="false">Cooling GPU (75%)</string>
+    <string name="boost_note_off">Off: leaves Mobile Legends and Android resolution at default system behavior.</string>
+    <string name="boost_note_perf" formatted="false">Performance: switches Android Game Mode to Performance for Mobile Legends at full 100% resolution.</string>
+    <string name="boost_note_gpu85" formatted="false">Smooth GPU (85%): sets Performance mode + 85% render scale (~28% less GPU work). Restart MLBB after changing.</string>
+    <string name="boost_note_gpu75" formatted="false">Cooling GPU (75%): sets Performance mode + 75% render scale (~44% less GPU work) for heavy heat. Restart MLBB after changing.</string>
+    <string name="boost_toggle_quiet_bg_on">Quiet heavy background apps: ON</string>
+    <string name="boost_toggle_quiet_bg_off">Quiet heavy background apps: OFF</string>
+    <string name="boost_toggle_auto_dnd_on">Priority Do Not Disturb on boost: ON</string>
+    <string name="boost_toggle_auto_dnd_off">Priority Do Not Disturb on boost: OFF</string>
+    <string name="boost_toggle_net_on">Network stability (stop Wi-Fi/BLE scans + block bg data): ON</string>
+    <string name="boost_toggle_net_off">Network stability (stop Wi-Fi/BLE scans + block bg data): OFF</string>
+    <string name="boost_label_dns">Private DNS (faster lookups, optional)</string>
+    <string name="boost_dns_default">System</string>
+    <string name="boost_dns_cloudflare">1.1.1.1</string>
+    <string name="boost_dns_google">Google</string>
+    <string name="boost_dns_note">Scan lock + bg data block cut local ping spikes (MLBB stays whitelisted); low-latency Wi-Fi lock runs while recording. Neither fixes weak signal or 2.4 GHz congestion.</string>
+    <string name="boost_toggle_auto_launch_on">Auto-apply when tapping Play in Play Hub: ON</string>
+    <string name="boost_toggle_auto_launch_off">Auto-apply when tapping Play in Play Hub: OFF</string>
+    <string name="boost_btn_apply">Apply Boost Now</string>
+    <string name="boost_btn_reset">Reset All Tweaks</string>
+    <string name="boost_section_tools">Maintenance &amp; live telemetry</string>
+    <string name="boost_btn_compile">Pre-Compile MLBB (After Updates)</string>
+    <string name="boost_btn_telemetry">Read Live Heat &amp; MLBB Frame Stats</string>
+    <string name="boost_btn_net_test">Run Network Stability &amp; Jitter Test</string>
+    <string name="boost_net_test_running">Testing Wi-Fi radio &amp; 12-probe jitter (~3s)…</string>
+    <string name="boost_log_idle">Tap Run Device Capability Check or Apply Boost Now to see live Shizuku output.</string>
+    <string name="boost_log_running">Running via Shizuku…</string>
+    <string name="fiesta_pop_cd_close">Close floating control</string>
 
     <!-- Foreground notification -->
     <string name="notification_channel_name">TaDuwa Screen Recorder</string>

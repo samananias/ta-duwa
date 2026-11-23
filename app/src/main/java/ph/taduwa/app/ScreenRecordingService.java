@@ -25,6 +25,7 @@ import android.media.MediaRecorder;
 import android.media.projection.MediaProjection;
 import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
+import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
@@ -109,6 +110,7 @@ public class ScreenRecordingService extends Service {
     private ParcelFileDescriptor outputPfd;
     private Uri outputUri;
     private String outputDisplayName;
+    private WifiManager.WifiLock lowLatencyWifiLock;
     private boolean cleaningUp = false;
     private volatile boolean capturingScreenshot = false;
 
@@ -274,6 +276,7 @@ public class ScreenRecordingService extends Service {
                 activeWidth = width;
                 activeHeight = height;
                 activeFps = fps;
+                acquireLowLatencyWifiLockLocked();
                 if (showPopIcon && Settings.canDrawOverlays(this)) {
                     FloatingOverlayService.sendOverlayCommand(
                             this, FloatingOverlayService.ACTION_SHOW_RECORDING);
@@ -769,6 +772,7 @@ public class ScreenRecordingService extends Service {
     }
 
     private void releaseResourcesLocked() {
+        releaseLowLatencyWifiLockLocked();
         activeCaptureSurface = null;
         if (virtualDisplay != null) {
             virtualDisplay.release();
@@ -809,6 +813,38 @@ public class ScreenRecordingService extends Service {
             } catch (IOException ignored) {
             }
             outputPfd = null;
+        }
+    }
+
+    private void acquireLowLatencyWifiLockLocked() {
+        if (lowLatencyWifiLock != null && lowLatencyWifiLock.isHeld()) {
+            return;
+        }
+        try {
+            WifiManager wifiManager = (WifiManager) getApplicationContext()
+                    .getSystemService(Context.WIFI_SERVICE);
+            if (wifiManager == null) {
+                return;
+            }
+            lowLatencyWifiLock = wifiManager.createWifiLock(
+                    WifiManager.WIFI_MODE_FULL_LOW_LATENCY,
+                    "TaDuwa:LowLatencyWifi");
+            lowLatencyWifiLock.setReferenceCounted(false);
+            lowLatencyWifiLock.acquire();
+        } catch (RuntimeException ignored) {
+            lowLatencyWifiLock = null;
+        }
+    }
+
+    private void releaseLowLatencyWifiLockLocked() {
+        if (lowLatencyWifiLock != null) {
+            try {
+                if (lowLatencyWifiLock.isHeld()) {
+                    lowLatencyWifiLock.release();
+                }
+            } catch (RuntimeException ignored) {
+            }
+            lowLatencyWifiLock = null;
         }
     }
 

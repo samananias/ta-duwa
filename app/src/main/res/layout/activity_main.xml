@@ -247,6 +247,26 @@
             </LinearLayout>
         </FrameLayout>
 
+        <!-- Compact Game Boost Entry Bar -->
+        <TextView
+            android:id="@+id/btnOpenGameBoost"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginBottom="14dp"
+            android:background="@drawable/bg_tile"
+            android:clickable="true"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:paddingStart="14dp"
+            android:paddingTop="10dp"
+            android:paddingEnd="14dp"
+            android:paddingBottom="10dp"
+            android:text="@string/boost_home_setup"
+            android:textColor="@color/fiesta_ink"
+            android:textSize="13sp"
+            android:textStyle="bold" />
+
         <!-- Section 02: Device check -->
         <TextView
             android:layout_width="match_parent"
@@ -377,14 +397,6 @@
                         android:textColor="@color/fiesta_ink"
                         android:textSize="13sp"
                         android:textStyle="bold" />
-
-                    <TextView
-                        android:id="@+id/tvReadyBatterySaver"
-                        android:layout_width="match_parent"
-                        android:layout_height="wrap_content"
-                        android:layout_marginTop="2dp"
-                        android:textColor="@color/fiesta_muted"
-                        android:textSize="12sp" />
                 </LinearLayout>
 
                 <View
