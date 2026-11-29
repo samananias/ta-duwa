@@ -15,13 +15,12 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
-import android.text.TextUtils;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -39,7 +38,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private static final int REQUEST_MEDIA_PROJECTION = 1001;
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int REQUEST_RECORD_AUDIO = 1003;
-    private static final int REQUEST_DETECTION_NOTIFICATIONS = 1004;
     private static final String KEY_STUDIO_OPEN = "taduwa_studio_open";
     private static final String KEY_DEVICE_DETAILS_OPEN = "taduwa_device_details_open";
     private static final String KEY_AUDIO_OPEN = "taduwa_audio_open";
@@ -83,6 +81,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private Button btnRecordAndLaunch;
     private TextView btnOpenGameBoost;
     private TextView tvSelectedGame;
+    private ImageView ivSelectedGameIcon;
     private TextView tvGamePresetSummary;
     private LinearLayout layoutGameChips;
 
@@ -100,7 +99,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private boolean deviceDetailsOpen = false;
     private boolean audioOpen = false;
     private boolean selectedGameAvailable;
-    private boolean detectionNotificationPrompted;
     private SmartRecordingProfileSelector.AndroidAvcEncoderChecker codecChecker;
     private SmartRecordingProfileSelector.RecordingProfile resolvedProfile;
     private NetworkLatencyChecker latencyChecker;
@@ -265,6 +263,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnRecordAndLaunch = findViewById(R.id.btnRecordAndLaunch);
         btnOpenGameBoost = findViewById(R.id.btnOpenGameBoost);
         tvSelectedGame = findViewById(R.id.tvSelectedGame);
+        ivSelectedGameIcon = findViewById(R.id.ivSelectedGameIcon);
         tvGamePresetSummary = findViewById(R.id.tvGamePresetSummary);
         layoutGameChips = findViewById(R.id.layoutGameChips);
     }
@@ -272,7 +271,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private void wireListeners() {
         btnOpenGameBoost.setOnClickListener(v -> startActivity(new Intent(this, GameBoostActivity.class)
                 .putExtra(GameBoostActivity.EXTRA_GAME_PACKAGE, selectedGame.packageName)));
-        findViewById(R.id.btnGameDetection).setOnClickListener(v -> showGameDetectionDialog());
         findViewById(R.id.btnAddGames).setOnClickListener(v -> showGamePicker());
         findViewById(R.id.btnRefreshReadiness).setOnClickListener(v -> refreshReadinessAndProfile());
         findViewById(R.id.btnInternetSettings)
@@ -329,85 +327,48 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         });
     }
 
-    private void showGameDetectionDialog() {
-        Intent service = new Intent(this, GameDetectionService.class);
-        if (GameDetectionService.isMonitoring()) {
-            new AlertDialog.Builder(this)
-                    .setTitle(R.string.game_detection_entry)
-                    .setMessage(R.string.game_detection_running)
-                    .setPositiveButton(R.string.game_detection_stop, (dialog, which) -> stopService(service))
-                    .setNegativeButton(android.R.string.cancel, null)
-                    .show();
-            return;
-        }
-        GamePreset game = selectedGame;
-        if (!gameHub.isPackageInstalled(game.packageName)) {
-            showUnavailableGame(game.packageName);
-            return;
-        }
-        boolean hasUsageAccess = GameDetectionService.hasUsageAccess(this);
-        new AlertDialog.Builder(this)
-                .setTitle(R.string.game_detection_entry)
-                .setMessage(getString(R.string.game_detection_consent, game.displayName))
-                .setPositiveButton(hasUsageAccess ? R.string.game_detection_start
-                        : R.string.game_detection_usage_settings, (dialog, which) -> {
-                    if (!hasUsageAccess) {
-                        try {
-                            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
-                            Toast.makeText(this, R.string.game_detection_usage_required, Toast.LENGTH_LONG).show();
-                        } catch (RuntimeException e) {
-                            Toast.makeText(this, R.string.game_detection_failed, Toast.LENGTH_SHORT).show();
-                        }
-                    } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
-                            != PackageManager.PERMISSION_GRANTED && !detectionNotificationPrompted) {
-                        detectionNotificationPrompted = true;
-                        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS },
-                                REQUEST_DETECTION_NOTIFICATIONS);
-                    } else if (!GameDetectionService.canShowNotification(this)) {
-                        Toast.makeText(this, R.string.game_detection_notification_required, Toast.LENGTH_LONG).show();
-                    } else {
-                        try {
-                            startForegroundService(service.putExtra(GameDetectionService.EXTRA_PACKAGE, game.packageName));
-                        } catch (RuntimeException e) {
-                            Toast.makeText(this, R.string.game_detection_failed, Toast.LENGTH_SHORT).show();
-                        }
-                    }
-                })
-                .setNegativeButton(android.R.string.cancel, null)
-                .show();
-    }
-
     private void refreshGameSelection() {
         selectedGame = gameHub.getSelectedGame();
         selectedMode = selectedGame.recordingMode;
         selectedAudioMode = selectedGame.audioMode;
         preferLandscape = selectedGame.preferLandscape;
         tvSelectedGame.setText(selectedGame.displayName);
+        ivSelectedGameIcon.setImageDrawable(loadGameIcon(selectedGame.packageName));
         int chipCount = layoutGameChips.getChildCount() - 1;
         if (chipCount > 0) {
             layoutGameChips.removeViews(1, chipCount);
         }
         for (GamePreset game : gameHub.getHubGames()) {
-            Button chip = new Button(this);
+            Button chip = (Button) getLayoutInflater().inflate(R.layout.item_play_hub_game, layoutGameChips, false);
             chip.setText(game.displayName);
-            chip.setAllCaps(false);
-            chip.setSingleLine();
-            chip.setMaxWidth(Math.round(220 * getResources().getDisplayMetrics().density));
-            chip.setEllipsize(TextUtils.TruncateAt.END);
             boolean selected = selectedGame.packageName.equals(game.packageName);
             chip.setSelected(selected);
-            styleSelectableButton(chip, selected);
+            Drawable icon = loadGameIcon(game.packageName).mutate();
+            int iconSize = Math.round(24 * getResources().getDisplayMetrics().density);
+            icon.setBounds(0, 0, iconSize, iconSize);
+            chip.setCompoundDrawablesRelative(icon, null, null, null);
             chip.setOnClickListener(v -> {
                 gameHub.setSelectedPackage(game.packageName);
                 refreshGameSelection();
             });
-            LinearLayout.LayoutParams chipLayout = new LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-            chipLayout.setMarginStart(Math.round(4 * getResources().getDisplayMetrics().density));
-            layoutGameChips.addView(chip, chipLayout);
+            layoutGameChips.addView(chip);
         }
         updateGameBoostBanner(boostManager.refreshState());
         refreshReadinessAndProfile();
+    }
+
+    private Drawable loadGameIcon(String packageName) {
+        PackageManager pm = getPackageManager();
+        try {
+            Drawable icon = pm.getApplicationIcon(packageName);
+            if (icon != null && (Build.VERSION.SDK_INT < Build.VERSION_CODES.R
+                    || !pm.isDefaultApplicationIcon(icon))) {
+                return icon;
+            }
+        } catch (PackageManager.NameNotFoundException | SecurityException ignored) {
+            // A saved game can be uninstalled or unavailable to the current user.
+        }
+        return getDrawable(R.drawable.ic_game_fallback);
     }
 
     private void showGamePicker() {
@@ -451,7 +412,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         tvGamePresetSummary.setText(getString(R.string.hub_preset_summary,
                 resolvedProfile.formatSummary(),
                 getString(GameBoostActivity.profileShortLabelRes(selectedGame.boostProfile)),
-                getString(selectedGame.autoApplyOnLaunch ? R.string.hub_preset_on : R.string.hub_preset_off)));
+                getString(selectedGame.shouldAutoApplyBoostOnLaunch() ? R.string.hub_preset_on : R.string.hub_preset_off)));
     }
 
     private void refreshReadinessAndProfile() {
@@ -766,12 +727,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
-        if (requestCode == REQUEST_DETECTION_NOTIFICATIONS) {
-            Toast.makeText(this, grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
-                    ? R.string.game_detection_retry : R.string.game_detection_notification_required,
-                    Toast.LENGTH_LONG).show();
-            return;
-        }
         if (pendingRecording == null) {
             return;
         }

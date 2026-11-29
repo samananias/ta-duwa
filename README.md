@@ -1,4 +1,4 @@
-# TaDuwa (`ph.taduwa.app` — v0.6.1)
+# TaDuwa (`ph.taduwa.app` — v1.0.0)
 
 **Duwa ta. Play smart.** — *Check your phone, record cleanly, and optionally tune your session with non-root Shizuku controls.*
 
@@ -17,7 +17,7 @@ To avoid any confusion about how TaDuwa works:
 
 ---
 
-## Key Features (`v0.6.1`)
+## Key Features (`v1.0.0`)
 
 ### 1. Play Hub & Device Check
 - **Play Hub:** Use **+ Add** to choose games from installed launcher apps, then select a game to **Record & Play** or **Play only**. Each game remembers its recording, audio, and Boost settings. Existing Mobile Legends preferences migrate automatically, and screen-only recording is available when the selected game is unavailable.
@@ -61,7 +61,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 | Component | Details |
 | :--- | :--- |
 | **Application ID** | `ph.taduwa.app` |
-| **Version** | `0.6.1` (`versionCode 7`) |
+| **Version** | `1.0.0` (`versionCode 8`) |
 | **Android SDK** | `minSdk 29` (Android 10+), `compileSdk 36`, `targetSdk 36` |
 | **Language & UI** | Java 17 + Android Framework XML Views (`android.useAndroidX=true`) |
 | **Build Tools** | Gradle `9.3.1`, Android Gradle Plugin `8.12.0` |
@@ -103,15 +103,6 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 - Lint report: `app\build\reports\lint-results-debug.html` (or `lint-results-release.html`)
 
 ---
-
-## Launcher detection prototype (manual release test)
-
-1. Sign and install the release APK using the same signing key as your installed release if upgrading. No ADB is needed.
-2. Select an installed game in Play Hub. Keep Shizuku Boost off and tap **Launcher detection test**. Grant TaDuwa Usage Access and allow notifications if prompted. Return and tap the test again, then select **Start monitoring**.
-3. Go to the Android Home screen and open the game from its launcher icon. After a few seconds, look for **Game detected in the foreground** in the **Monitoring** notification. Return Home and check that it switches back to waiting. Open a different app and confirm it stays waiting. No **Restore Tweaks** notification should be created by this test.
-4. Tap **Stop monitoring** in the notification (or in TaDuwa). Confirm the notification disappears and launching the game again does not restart it. To test permission loss, start another session and revoke Usage Access; monitoring should stop.
-
-The prototype only reads activity events while explicitly running; it does not store or upload usage history or modify game, DND, or network settings. Detection can lag and is not a guarantee that the game is the only visible app in split screen.
 
 ## Real-Device Testing Helper (ADB)
 

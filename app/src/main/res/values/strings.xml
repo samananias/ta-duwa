@@ -13,6 +13,7 @@
     <string name="hub_add_games">+ Add</string>
     <string name="hub_add_games_accessibility">Choose Play Hub games</string>
     <string name="hub_choose_games">Choose Play Hub games</string>
+    <string name="hub_selected_game">Selected game</string>
     <string name="hub_game_unavailable">%1$s is unavailable. You can still record the screen.</string>
     <string name="hub_preset_summary">%1$s\nGame Mode: %2$s · Boost on launch %3$s</string>
     <string name="hub_preset_on">on</string>
@@ -21,19 +22,6 @@
     <string name="btn_record_and_launch">Record &amp; Play</string>
     <string name="btn_record_only_missing">Start screen recording</string>
     <string name="btn_launch_mlbb">Play only</string>
-    <string name="game_detection_entry">Launcher detection test</string>
-    <string name="game_detection_consent">Monitor %1$s until you tap Stop. TaDuwa uses Usage Access to detect when the game is on screen. It does not save or upload usage history or change any settings.</string>
-    <string name="game_detection_usage_settings">Open Usage Access</string>
-    <string name="game_detection_usage_required">Enable Usage Access for TaDuwa, then return and tap Launcher detection test again.</string>
-    <string name="game_detection_notification_required">Enable TaDuwa notifications and the Launcher detection test channel, then try again.</string>
-    <string name="game_detection_start">Start monitoring</string>
-    <string name="game_detection_retry">Tap Launcher detection test again to start monitoring.</string>
-    <string name="game_detection_stop">Stop monitoring</string>
-    <string name="game_detection_running">Already monitoring one game. Stop the current test before starting another.</string>
-    <string name="game_detection_failed">Could not start launcher detection.</string>
-    <string name="game_detection_monitoring">Monitoring · %1$s</string>
-    <string name="game_detection_waiting">Waiting for the game to come to the foreground</string>
-    <string name="game_detection_detected">Game detected in the foreground</string>
     <string name="btn_play_only_unavailable">Play only (game not installed)</string>
     <string name="btn_return_game">Open %1$s</string>
     <string name="btn_pause_recording">Pause</string>
