@@ -140,6 +140,15 @@ public final class GameHubStore {
         savePresetLocked(preset, false);
     }
 
+    synchronized void turnOffBoostProfile(String packageName) {
+        GamePreset preset = getPreset(packageName);
+        if (preset.boostProfile != GameBoostCommands.BoostProfile.OFF) {
+            // Update only this preset; don't add a previously removed game back to Play Hub.
+            hubPrefs().edit().putString(KEY_PRESET_PREFIX + preset.packageName,
+                    preset.withBoostProfile(GameBoostCommands.BoostProfile.OFF).serialize()).apply();
+        }
+    }
+
     public synchronized void setHubGames(List<DiscoveredApp> selectedApps) {
         ensureInitialized();
         if (selectedApps == null || selectedApps.isEmpty()) {
@@ -310,7 +319,7 @@ public final class GameHubStore {
         boolean netBoost = boostPrefs.getBoolean("network_boost", true);
         GameBoostCommands.DnsPreset dns = GameBoostCommands.DnsPreset.fromPrefString(
                 boostPrefs.getString("dns_preset", GameBoostCommands.DnsPreset.DEFAULT.name()));
-        boolean autoLaunch = boostPrefs.getBoolean("auto_apply_on_launch", boostPrefs.contains("boost_profile"));
+        boolean autoLaunch = boostPrefs.getBoolean("auto_apply_on_launch", false);
 
         String label = resolveAppLabel(GameBoostCommands.MLBB_PACKAGE, DEFAULT_MLBB_LABEL);
         return new GamePreset(

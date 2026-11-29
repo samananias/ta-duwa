@@ -21,6 +21,19 @@
     <string name="btn_record_and_launch">Record &amp; Play</string>
     <string name="btn_record_only_missing">Start screen recording</string>
     <string name="btn_launch_mlbb">Play only</string>
+    <string name="game_detection_entry">Launcher detection test</string>
+    <string name="game_detection_consent">Monitor %1$s until you tap Stop. TaDuwa uses Usage Access to detect when the game is on screen. It does not save or upload usage history or change any settings.</string>
+    <string name="game_detection_usage_settings">Open Usage Access</string>
+    <string name="game_detection_usage_required">Enable Usage Access for TaDuwa, then return and tap Launcher detection test again.</string>
+    <string name="game_detection_notification_required">Enable TaDuwa notifications and the Launcher detection test channel, then try again.</string>
+    <string name="game_detection_start">Start monitoring</string>
+    <string name="game_detection_retry">Tap Launcher detection test again to start monitoring.</string>
+    <string name="game_detection_stop">Stop monitoring</string>
+    <string name="game_detection_running">Already monitoring one game. Stop the current test before starting another.</string>
+    <string name="game_detection_failed">Could not start launcher detection.</string>
+    <string name="game_detection_monitoring">Monitoring · %1$s</string>
+    <string name="game_detection_waiting">Waiting for the game to come to the foreground</string>
+    <string name="game_detection_detected">Game detected in the foreground</string>
     <string name="btn_play_only_unavailable">Play only (game not installed)</string>
     <string name="btn_return_game">Open %1$s</string>
     <string name="btn_pause_recording">Pause</string>
@@ -115,7 +128,8 @@
     <string name="boost_status_ready">Shizuku is connected and ready for real non-root boost commands.</string>
     <string name="boost_status_active_auto">Boost is active for %1$s. Tweaks restore about 60 seconds after the game leaves the foreground.</string>
     <string name="boost_status_active_manual">Boost is active for %1$s. Use Restore Tweaks when you finish.</string>
-    <string name="boost_restore_pending">Restore pending. TaDuwa will retry when Shizuku is available.</string>
+    <string name="boost_pill_restore_pending">RESTORING</string>
+    <string name="boost_restore_pending">Restore isn’t complete yet. TaDuwa will keep trying while Shizuku is connected.</string>
     <string name="boost_prelaunch_incomplete">Game Boost could not finish. Check Game Boost for restore status.</string>
     <string name="boost_setup_steps">Quick setup (one time after reboot):\n1. Install Shizuku and enable Wireless debugging in Developer options.\n2. Open Shizuku -> Pairing -> Start.\n3. Return here and tap Grant Permission.</string>
     <string name="boost_btn_open_shizuku">Open / Get Shizuku</string>
@@ -129,7 +143,8 @@
     <string name="boost_profile_perf">Performance</string>
     <string name="boost_profile_gpu85" formatted="false">Smooth GPU (85%)</string>
     <string name="boost_profile_gpu75" formatted="false">Cooling GPU (75%)</string>
-    <string name="boost_note_off">Leaves Android Game Mode and render scale as configured.</string>
+    <string name="boost_note_off">Tapping Off restores active tweaks for this game. Play won’t auto-apply Boost while the profile is Off.</string>
+    <string name="boost_profile_now_off">Boost profile set to Off. No active tweaks to restore for this game.</string>
     <string name="boost_note_perf">Requests Android Performance Game Mode at full resolution.</string>
     <string name="boost_note_gpu85" formatted="false">Requests Performance Game Mode with 85% render scale. Restart the game to apply the scale.</string>
     <string name="boost_note_gpu75" formatted="false">Requests Performance Game Mode with 75% render scale. Restart the game to apply the scale.</string>
@@ -162,6 +177,7 @@
     <string name="boost_notification_text_manual">Match tweaks active — tap Restore Tweaks when finished</string>
     <string name="boost_notification_action_restore">Restore Tweaks</string>
     <string name="boost_notification_title_game">Game Boost active · %1$s</string>
+    <string name="boost_notification_title_restore_pending">Restore pending · %1$s</string>
     <string name="boost_notification_text_auto_game">Match tweaks active. Restores about 60 seconds after %1$s leaves the foreground.</string>
     <string name="boost_section_tools">Maintenance &amp; live telemetry</string>
     <string name="boost_btn_compile">Pre-Compile Game (After Updates)</string>

@@ -21,6 +21,7 @@ import android.view.WindowInsets;
 import android.widget.Button;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -38,6 +39,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private static final int REQUEST_MEDIA_PROJECTION = 1001;
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int REQUEST_RECORD_AUDIO = 1003;
+    private static final int REQUEST_DETECTION_NOTIFICATIONS = 1004;
     private static final String KEY_STUDIO_OPEN = "taduwa_studio_open";
     private static final String KEY_DEVICE_DETAILS_OPEN = "taduwa_device_details_open";
     private static final String KEY_AUDIO_OPEN = "taduwa_audio_open";
@@ -98,6 +100,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private boolean deviceDetailsOpen = false;
     private boolean audioOpen = false;
     private boolean selectedGameAvailable;
+    private boolean detectionNotificationPrompted;
     private SmartRecordingProfileSelector.AndroidAvcEncoderChecker codecChecker;
     private SmartRecordingProfileSelector.RecordingProfile resolvedProfile;
     private NetworkLatencyChecker latencyChecker;
@@ -269,6 +272,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private void wireListeners() {
         btnOpenGameBoost.setOnClickListener(v -> startActivity(new Intent(this, GameBoostActivity.class)
                 .putExtra(GameBoostActivity.EXTRA_GAME_PACKAGE, selectedGame.packageName)));
+        findViewById(R.id.btnGameDetection).setOnClickListener(v -> showGameDetectionDialog());
         findViewById(R.id.btnAddGames).setOnClickListener(v -> showGamePicker());
         findViewById(R.id.btnRefreshReadiness).setOnClickListener(v -> refreshReadinessAndProfile());
         findViewById(R.id.btnInternetSettings)
@@ -323,6 +327,54 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             }
             startRecordingRequest(selectedGameAvailable);
         });
+    }
+
+    private void showGameDetectionDialog() {
+        Intent service = new Intent(this, GameDetectionService.class);
+        if (GameDetectionService.isMonitoring()) {
+            new AlertDialog.Builder(this)
+                    .setTitle(R.string.game_detection_entry)
+                    .setMessage(R.string.game_detection_running)
+                    .setPositiveButton(R.string.game_detection_stop, (dialog, which) -> stopService(service))
+                    .setNegativeButton(android.R.string.cancel, null)
+                    .show();
+            return;
+        }
+        GamePreset game = selectedGame;
+        if (!gameHub.isPackageInstalled(game.packageName)) {
+            showUnavailableGame(game.packageName);
+            return;
+        }
+        boolean hasUsageAccess = GameDetectionService.hasUsageAccess(this);
+        new AlertDialog.Builder(this)
+                .setTitle(R.string.game_detection_entry)
+                .setMessage(getString(R.string.game_detection_consent, game.displayName))
+                .setPositiveButton(hasUsageAccess ? R.string.game_detection_start
+                        : R.string.game_detection_usage_settings, (dialog, which) -> {
+                    if (!hasUsageAccess) {
+                        try {
+                            startActivity(new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS));
+                            Toast.makeText(this, R.string.game_detection_usage_required, Toast.LENGTH_LONG).show();
+                        } catch (RuntimeException e) {
+                            Toast.makeText(this, R.string.game_detection_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    } else if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
+                            != PackageManager.PERMISSION_GRANTED && !detectionNotificationPrompted) {
+                        detectionNotificationPrompted = true;
+                        requestPermissions(new String[] { Manifest.permission.POST_NOTIFICATIONS },
+                                REQUEST_DETECTION_NOTIFICATIONS);
+                    } else if (!GameDetectionService.canShowNotification(this)) {
+                        Toast.makeText(this, R.string.game_detection_notification_required, Toast.LENGTH_LONG).show();
+                    } else {
+                        try {
+                            startForegroundService(service.putExtra(GameDetectionService.EXTRA_PACKAGE, game.packageName));
+                        } catch (RuntimeException e) {
+                            Toast.makeText(this, R.string.game_detection_failed, Toast.LENGTH_SHORT).show();
+                        }
+                    }
+                })
+                .setNegativeButton(android.R.string.cancel, null)
+                .show();
     }
 
     private void refreshGameSelection() {
@@ -714,6 +766,12 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     @Override
     public void onRequestPermissionsResult(int requestCode, String[] permissions, int[] grantResults) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults);
+        if (requestCode == REQUEST_DETECTION_NOTIFICATIONS) {
+            Toast.makeText(this, grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED
+                    ? R.string.game_detection_retry : R.string.game_detection_notification_required,
+                    Toast.LENGTH_LONG).show();
+            return;
+        }
         if (pendingRecording == null) {
             return;
         }

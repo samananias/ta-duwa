@@ -201,8 +201,8 @@ public final class ShizukuBoostManager {
         }
         bindUserServiceIfPermitted();
         refreshState();
+        refreshBoostNotification();
         if (isBoostActive()) {
-            postOrUpdateBoostNotification();
             startMonitorIfNeeded();
         }
     }
@@ -330,7 +330,7 @@ public final class ShizukuBoostManager {
     public void setAutoRestoreEnabled(boolean enabled) {
         prefs().edit().putBoolean(KEY_AUTO_RESTORE, enabled).apply();
         if (isBoostActive()) {
-            postOrUpdateBoostNotification();
+            refreshBoostNotification();
             startMonitorIfNeeded();
         }
         notifySessionChanged();
@@ -453,10 +453,10 @@ public final class ShizukuBoostManager {
 
 
     public void applyMatchBoost(String targetPkg, ResultCallback callback) {
-        final GamePreset preset = resolveTargetPreset(targetPkg);
         final Set<String> keepAlive = getKeepAlivePackages();
 
         executor.execute(() -> {
+            GamePreset preset = resolveTargetPreset(targetPkg);
             IShizukuBoostService svc = requireService();
             if (svc == null) {
                 postResult(callback, false, "Shizuku service is not ready yet.");
@@ -508,10 +508,10 @@ public final class ShizukuBoostManager {
 
 
     public void applyPreLaunchBoostIfEnabled(String targetPkg, Runnable onReadyToLaunch) {
-        final GamePreset preset = resolveTargetPreset(targetPkg);
-        boolean switchSession = isBoostActive() && !preset.packageName.equals(getBoostedPackage());
+        final GamePreset requested = resolveTargetPreset(targetPkg);
+        boolean switchSession = isBoostActive() && !requested.packageName.equals(getBoostedPackage());
         final Set<String> keepAlive = getKeepAlivePackages();
-        if (!switchSession && (!preset.autoApplyOnLaunch || requireService() == null)) {
+        if (!switchSession && (!requested.shouldAutoApplyBoostOnLaunch() || requireService() == null)) {
             onReadyToLaunch.run();
             return;
         }
@@ -527,6 +527,7 @@ public final class ShizukuBoostManager {
 
         executor.execute(() -> {
             try {
+                GamePreset preset = resolveTargetPreset(requested.packageName);
                 IShizukuBoostService svc = requireService();
                 if (isBoostActive() && !preset.packageName.equals(getBoostedPackage())) {
                     if (svc == null) {
@@ -538,7 +539,7 @@ public final class ShizukuBoostManager {
                         throw new IllegalStateException(result.output);
                     }
                 }
-                if (svc != null && preset.autoApplyOnLaunch && !launched.get()) {
+                if (svc != null && preset.shouldAutoApplyBoostOnLaunch() && !launched.get()) {
                     applyBoostCore(svc, preset, keepAlive, () -> !launched.get());
                 }
             } catch (RemoteException | IllegalStateException e) {
@@ -554,12 +555,31 @@ public final class ShizukuBoostManager {
     }
 
     public void restoreSessionTweaks(ResultCallback callback) {
+        String targetPkg = isBoostActive() ? getBoostedPackage() : null;
+        requestManualRestore(targetPkg, callback);
+    }
+
+    public void turnOffBoostForGame(String targetPkg, ResultCallback callback) {
+        requestManualRestore(targetPkg, callback);
+    }
+
+    private void requestManualRestore(String targetPkg, ResultCallback callback) {
         executor.execute(() -> {
-            if (!isBoostActive()) {
+            if (targetPkg == null) {
+                refreshBoostNotification();
                 postResult(callback, true, "No active Boost settings to restore.");
                 return;
             }
+            GameHubStore.getInstance(appContext).turnOffBoostProfile(targetPkg);
+            if (!isBoostActive() || !targetPkg.equals(getBoostedPackage())) {
+                publishSessionState();
+                postResult(callback, true, appContext.getString(R.string.boost_profile_now_off));
+                return;
+            }
             markRestorePending();
+            // markRestorePending only publishes on a state change; the profile may have changed
+            // even when a previous restore attempt was already pending.
+            notifySessionChanged();
             IShizukuBoostService svc = requireService();
             if (svc == null) {
                 mainHandler.post(this::ensureInitialized);
@@ -961,12 +981,11 @@ public final class ShizukuBoostManager {
     }
 
     private void publishSessionState() {
+        refreshBoostNotification();
         if (isBoostActive()) {
-            postOrUpdateBoostNotification();
             startMonitorIfNeeded();
         } else {
             stopMonitor();
-            cancelBoostNotification();
         }
         notifySessionChanged();
     }
@@ -1164,6 +1183,18 @@ public final class ShizukuBoostManager {
         });
     }
 
+    private void refreshBoostNotification() {
+        // Only the main thread posts/cancels notifications. Read the current state when the
+        // update runs so a concurrent restore can't leave an older notification posted.
+        mainHandler.post(() -> {
+            if (isBoostActive()) {
+                postOrUpdateBoostNotification();
+            } else {
+                cancelBoostNotification();
+            }
+        });
+    }
+
     private void postOrUpdateBoostNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
@@ -1198,7 +1229,8 @@ public final class ShizukuBoostManager {
                 appContext, 3003, restoreIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        String body = isRestorePending()
+        boolean restorePendingNow = isRestorePending();
+        String body = restorePendingNow
                 ? appContext.getString(R.string.boost_restore_pending)
                 : isAutoRestoreEnabled()
                         ? appContext.getString(R.string.boost_notification_text_auto_game, boostedLabel)
@@ -1206,7 +1238,9 @@ public final class ShizukuBoostManager {
 
         Notification notification = new Notification.Builder(appContext, BOOST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_taduwa)
-                .setContentTitle(appContext.getString(R.string.boost_notification_title_game, boostedLabel))
+                .setContentTitle(appContext.getString(restorePendingNow
+                        ? R.string.boost_notification_title_restore_pending
+                        : R.string.boost_notification_title_game, boostedLabel))
                 .setContentText(body)
                 .setOngoing(true)
                 .setContentIntent(contentPending)

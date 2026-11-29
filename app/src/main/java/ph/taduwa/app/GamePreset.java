@@ -119,6 +119,14 @@ public final class GamePreset {
                 audioMode);
     }
 
+    GamePreset withBoostProfile(GameBoostCommands.BoostProfile profile) {
+        return withBoostSettings(profile, quietBg, autoDnd, networkBoost, dnsPreset, autoApplyOnLaunch);
+    }
+
+    boolean shouldAutoApplyBoostOnLaunch() {
+        return autoApplyOnLaunch && boostProfile != GameBoostCommands.BoostProfile.OFF;
+    }
+
     public GamePreset withBoostSettings(
             GameBoostCommands.BoostProfile newProfile,
             boolean newQuietBg,

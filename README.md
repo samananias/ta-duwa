@@ -1,4 +1,4 @@
-# TaDuwa (`ph.taduwa.app` — v0.6.0)
+# TaDuwa (`ph.taduwa.app` — v0.6.1)
 
 **Duwa ta. Play smart.** — *Check your phone, record cleanly, and optionally tune your session with non-root Shizuku controls.*
 
@@ -17,7 +17,7 @@ To avoid any confusion about how TaDuwa works:
 
 ---
 
-## Key Features (`v0.6.0`)
+## Key Features (`v0.6.1`)
 
 ### 1. Play Hub & Device Check
 - **Play Hub:** Use **+ Add** to choose games from installed launcher apps, then select a game to **Record & Play** or **Play only**. Each game remembers its recording, audio, and Boost settings. Existing Mobile Legends preferences migrate automatically, and screen-only recording is available when the selected game is unavailable.
@@ -40,15 +40,15 @@ To avoid any confusion about how TaDuwa works:
 ### 4. Optional Shizuku Game Boost & Network Stability Suite
 Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android Wireless Debugging — no root required) through an isolated AIDL `UserService`:
 - **Android Game Mode & Render Scale Profiles:**
-  - **Off:** keeps the current Android Game Mode settings
+  - **Off:** restores active tweaks for that game and prevents Play from starting a new boost. You can still apply separately configured network or DND options manually with **Apply Boost Now**.
   - **Performance:** requests Android Performance Game Mode at full resolution
   - **Smooth GPU (85%):** requests Performance mode with 85% render scale
   - **Cooling GPU (75%):** requests Performance mode with 75% render scale
   - TaDuwa applies a Game Mode profile only when it can read and restore the prior mode and overlay on that device. Render scale changes can require a game restart.
 - **Session & Network Controls:**
   - **Quiet heavy background apps & Keep Alive:** skips the target game, protected packages, and companion apps you choose when stopping apps from the curated list.
-  - **Priority Do Not Disturb on boost** and **Auto-apply when tapping Play in Play Hub** are available per game. Auto-apply is opt-in for newly added games.
-  - **Restore Tweaks:** the Game Boost screen, Pop Icon, and active notification restore the same saved session. TaDuwa retries incomplete restores while it is running and Shizuku is available. If Android stops TaDuwa, reopening it resumes monitoring and recovery.
+  - **Priority Do Not Disturb on boost** and **Auto-apply when tapping Play in Play Hub** are available per game. Auto-apply requires an opt-in and a profile other than Off.
+  - **Restore Tweaks:** the Game Boost screen, Pop Icon, and active notification all set the active game's saved profile to **Off** and restore its pre-boost settings. Automatic restore keeps the saved profile. An incomplete restore keeps a **Restore pending** notification with a retry action until restoration succeeds. TaDuwa retries while it is running and Shizuku is available. If Android stops TaDuwa, reopening it resumes monitoring and recovery.
   - **Auto-restore:** applies after about 60 seconds outside the game's foreground following a detected launch. Recovery restores the prior Game Mode, scan flags, Data Saver, DND and Private DNS settings touched by the session, plus removes only the exemptions TaDuwa added.
   - **Network stability:** turns off background Wi-Fi/BLE scanning and enables Data Saver with exemptions for the selected game and installed Keep Alive apps.
   - **Private DNS (optional):** choose `System`, `1.1.1.1` (`one.one.one.one`), or `Google` (`dns.google`).
@@ -61,7 +61,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 | Component | Details |
 | :--- | :--- |
 | **Application ID** | `ph.taduwa.app` |
-| **Version** | `0.6.0` (`versionCode 6`) |
+| **Version** | `0.6.1` (`versionCode 7`) |
 | **Android SDK** | `minSdk 29` (Android 10+), `compileSdk 36`, `targetSdk 36` |
 | **Language & UI** | Java 17 + Android Framework XML Views (`android.useAndroidX=true`) |
 | **Build Tools** | Gradle `9.3.1`, Android Gradle Plugin `8.12.0` |
@@ -104,9 +104,18 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 
 ---
 
+## Launcher detection prototype (manual release test)
+
+1. Sign and install the release APK using the same signing key as your installed release if upgrading. No ADB is needed.
+2. Select an installed game in Play Hub. Keep Shizuku Boost off and tap **Launcher detection test**. Grant TaDuwa Usage Access and allow notifications if prompted. Return and tap the test again, then select **Start monitoring**.
+3. Go to the Android Home screen and open the game from its launcher icon. After a few seconds, look for **Game detected in the foreground** in the **Monitoring** notification. Return Home and check that it switches back to waiting. Open a different app and confirm it stays waiting. No **Restore Tweaks** notification should be created by this test.
+4. Tap **Stop monitoring** in the notification (or in TaDuwa). Confirm the notification disappears and launching the game again does not restart it. To test permission loss, start another session and revoke Usage Access; monitoring should stop.
+
+The prototype only reads activity events while explicitly running; it does not store or upload usage history or modify game, DND, or network settings. Detection can lag and is not a guarantee that the game is the only visible app in split screen.
+
 ## Real-Device Testing Helper (ADB)
 
-### v0.6.0 in-game checklist: Mobile Legends only
+### In-game checklist: Mobile Legends only
 
 Select **Mobile Legends: Bang Bang** in Play Hub. You don't need to add or install another game. This pass covers the Mobile Legends preset; switching between games and keeping their presets separate are outside its scope.
 

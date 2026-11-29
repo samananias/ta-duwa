@@ -164,7 +164,8 @@ public class GameBoostActivity extends Activity
 
         btnShizukuAction.setOnClickListener(v -> handleShizukuPrimaryAction());
 
-        btnBoostOff.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.OFF));
+        btnBoostOff.setOnClickListener(v -> runCommand(() ->
+                boostManager.turnOffBoostForGame(targetGame.packageName, this::onCommandComplete)));
         btnBoostPerf.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.PERFORMANCE));
         btnBoostGpu85.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.SMOOTH_GPU_85));
         btnBoostGpu75.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.MAX_COOLING_75));
@@ -424,6 +425,7 @@ public class GameBoostActivity extends Activity
             return;
         }
         autoRestore = autoRestoreEnabled;
+        selectedProfile = gameHub.getPreset(targetGame.packageName).boostProfile;
         updateProfileAndToggleUi();
         onShizukuStateChanged(latestState);
     }
@@ -481,6 +483,8 @@ public class GameBoostActivity extends Activity
         }
 
         if (boostManager.isRestorePending()) {
+            pillTextRes = R.string.boost_pill_restore_pending;
+            pillFillRes = R.color.fiesta_warning;
             tvShizukuDetail.setText(R.string.boost_restore_pending);
         }
         tvBoostStatusPill.setText(pillTextRes);
@@ -517,6 +521,10 @@ public class GameBoostActivity extends Activity
         boolean active = boostManager.isBoostActive();
         setActionEnabled(btnApplyBoost, targetReady && !boostManager.isRestorePending());
         setActionEnabled(btnResetBoost, active && !commandRunning);
+        setActionEnabled(btnBoostOff, !commandRunning);
+        setActionEnabled(btnBoostPerf, !commandRunning);
+        setActionEnabled(btnBoostGpu85, !commandRunning);
+        setActionEnabled(btnBoostGpu75, !commandRunning);
         setActionEnabled(btnVerifyBoost, ready && active && !boostManager.isRestorePending());
         setActionEnabled(btnCompileMlbb, targetReady);
         setActionEnabled(btnReadTelemetry, targetReady);
