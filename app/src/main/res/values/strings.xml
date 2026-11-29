@@ -10,14 +10,19 @@
     <!-- Section 01: Play Hub -->
     <string name="section_launch_title">Play Hub</string>
     <string name="game_mlbb_name">Mobile Legends: Bang Bang</string>
-    <string name="launch_note">Launches Mobile Legends: Bang Bang normally without modifying the game.</string>
-    <string name="mlbb_not_installed">Mobile Legends: Bang Bang isn\u2019t installed on this phone yet. Screen-only recording is still available.</string>
+    <string name="hub_add_games">+ Add</string>
+    <string name="hub_add_games_accessibility">Choose Play Hub games</string>
+    <string name="hub_choose_games">Choose Play Hub games</string>
+    <string name="hub_game_unavailable">%1$s is unavailable. You can still record the screen.</string>
+    <string name="hub_preset_summary">%1$s\nGame Mode: %2$s · Boost on launch %3$s</string>
+    <string name="hub_preset_on">on</string>
+    <string name="hub_preset_off">off</string>
     <string name="safety_override_note">%1$s. Recording target only — Play only is unaffected.</string>
     <string name="btn_record_and_launch">Record &amp; Play</string>
     <string name="btn_record_only_missing">Start screen recording</string>
     <string name="btn_launch_mlbb">Play only</string>
     <string name="btn_play_only_unavailable">Play only (game not installed)</string>
-    <string name="btn_return_mlbb">Return to Mobile Legends</string>
+    <string name="btn_return_game">Open %1$s</string>
     <string name="btn_pause_recording">Pause</string>
     <string name="btn_resume_recording">Resume</string>
     <string name="btn_take_screenshot">Screenshot</string>
@@ -77,18 +82,23 @@
     <string name="recording_stopped_saved">Saved to Movies/TaDuwa (%1$s).</string>
     <string name="recording_stopped_external">Recording stopped by system or lock screen.</string>
     <string name="recording_permission_denied">Screen capture permission is required to record.</string>
-    <string name="recording_audio_denied_fallback">Mic/audio permission denied; tap Start again or choose Mute.</string>
+    <string name="recording_audio_denied_fallback">Audio permission was denied. This recording will be silent.</string>
     <string name="recording_pause_unsupported">Pause is not supported on this device encoder.</string>
     <string name="recording_error">Recording could not start: %1$s</string>
     <string name="toast_saved_from_pop">TaDuwa saved %1$s to Movies/TaDuwa</string>
     <string name="toast_screenshot_saved">Saved screenshot %1$s to Pictures/TaDuwa</string>
     <string name="toast_screenshot_failed">Could not capture screenshot cleanly</string>
+    <string name="toast_audio_fallback_mute">Game audio capture unavailable on this session — switched to Mute.</string>
+    <string name="toast_boost_restored_from_pop">TaDuwa restored your normal device settings.</string>
+    <string name="toast_boost_restore_failed">Could not restore tweaks — open TaDuwa Game Boost to reset.</string>
 
     <!-- Game Boost (Shizuku) -->
     <string name="boost_home_setup">Shizuku Game Boost · Tap to set up ></string>
     <string name="boost_home_not_running">Shizuku Game Boost · Open Shizuku to start ></string>
     <string name="boost_home_permission">Shizuku Game Boost · Tap to grant permission ></string>
     <string name="boost_home_ready">Shizuku Game Boost · %1$s ></string>
+    <string name="boost_home_active_game">Game Boost active · %1$s</string>
+    <string name="boost_home_restore_pending">Boost restore pending · %1$s</string>
     <string name="boost_title">Game Boost</string>
     <string name="boost_back">&lt; Back</string>
     <string name="boost_pill_setup">SETUP</string>
@@ -96,43 +106,66 @@
     <string name="boost_pill_perm">GRANT</string>
     <string name="boost_pill_connecting">LINK</string>
     <string name="boost_pill_ready">READY</string>
+    <string name="boost_pill_active">ACTIVE</string>
     <string name="boost_bridge_title">Shizuku bridge</string>
     <string name="boost_status_not_installed">Shizuku is not installed yet. Install the Shizuku app and start it via Wireless Debugging (no root needed).</string>
     <string name="boost_status_not_running">Shizuku is installed, but its background service is stopped. Open Shizuku and tap Start via Wireless debugging.</string>
     <string name="boost_status_permission">Shizuku is running! Tap Grant Permission below so TaDuwa can apply real Android game controls.</string>
     <string name="boost_status_connecting">Connecting to Shizuku worker service…</string>
     <string name="boost_status_ready">Shizuku is connected and ready for real non-root boost commands.</string>
+    <string name="boost_status_active_auto">Boost is active for %1$s. Tweaks restore about 60 seconds after the game leaves the foreground.</string>
+    <string name="boost_status_active_manual">Boost is active for %1$s. Use Restore Tweaks when you finish.</string>
+    <string name="boost_restore_pending">Restore pending. TaDuwa will retry when Shizuku is available.</string>
+    <string name="boost_prelaunch_incomplete">Game Boost could not finish. Check Game Boost for restore status.</string>
     <string name="boost_setup_steps">Quick setup (one time after reboot):\n1. Install Shizuku and enable Wireless debugging in Developer options.\n2. Open Shizuku -> Pairing -> Start.\n3. Return here and tap Grant Permission.</string>
     <string name="boost_btn_open_shizuku">Open / Get Shizuku</string>
     <string name="boost_btn_grant">Grant Shizuku Permission</string>
     <string name="boost_btn_probe">Run Device Capability Check</string>
-    <string name="boost_section_profile">MLBB performance profile</string>
+    <string name="boost_section_profile">Performance profile</string>
+    <string name="boost_switch_game">Switch game</string>
+    <string name="boost_target_game">Editing %1$s</string>
+    <string name="boost_verify_active">Verify Active Boost</string>
     <string name="boost_profile_off">Off</string>
     <string name="boost_profile_perf">Performance</string>
     <string name="boost_profile_gpu85" formatted="false">Smooth GPU (85%)</string>
     <string name="boost_profile_gpu75" formatted="false">Cooling GPU (75%)</string>
-    <string name="boost_note_off">Off: leaves Mobile Legends and Android resolution at default system behavior.</string>
-    <string name="boost_note_perf" formatted="false">Performance: switches Android Game Mode to Performance for Mobile Legends at full 100% resolution.</string>
-    <string name="boost_note_gpu85" formatted="false">Smooth GPU (85%): sets Performance mode + 85% render scale (~28% less GPU work). Restart MLBB after changing.</string>
-    <string name="boost_note_gpu75" formatted="false">Cooling GPU (75%): sets Performance mode + 75% render scale (~44% less GPU work) for heavy heat. Restart MLBB after changing.</string>
+    <string name="boost_note_off">Leaves Android Game Mode and render scale as configured.</string>
+    <string name="boost_note_perf">Requests Android Performance Game Mode at full resolution.</string>
+    <string name="boost_note_gpu85" formatted="false">Requests Performance Game Mode with 85% render scale. Restart the game to apply the scale.</string>
+    <string name="boost_note_gpu75" formatted="false">Requests Performance Game Mode with 75% render scale. Restart the game to apply the scale.</string>
     <string name="boost_toggle_quiet_bg_on">Quiet heavy background apps: ON</string>
     <string name="boost_toggle_quiet_bg_off">Quiet heavy background apps: OFF</string>
+    <string name="boost_keep_alive_none">Keep Alive Apps: None selected</string>
+    <string name="boost_keep_alive_summary_names">Keep Alive Apps: %1$s</string>
+    <string name="boost_keep_alive_summary_count">Keep Alive Apps (%1$d): %2$s, %3$s +%4$d</string>
+    <string name="boost_keep_alive_dialog_title">Keep Alive Apps (Voice &amp; Chat)</string>
+    <string name="boost_keep_alive_clear">Clear all</string>
+    <string name="boost_keep_alive_note">Boost skips selected apps when quieting background apps and exempts their installed UIDs from Data Saver.</string>
     <string name="boost_toggle_auto_dnd_on">Priority Do Not Disturb on boost: ON</string>
     <string name="boost_toggle_auto_dnd_off">Priority Do Not Disturb on boost: OFF</string>
     <string name="boost_toggle_net_on">Network stability (stop Wi-Fi/BLE scans + block bg data): ON</string>
     <string name="boost_toggle_net_off">Network stability (stop Wi-Fi/BLE scans + block bg data): OFF</string>
-    <string name="boost_label_dns">Private DNS (faster lookups, optional)</string>
+    <string name="boost_label_dns">Private DNS (optional)</string>
     <string name="boost_dns_default">System</string>
     <string name="boost_dns_cloudflare">1.1.1.1</string>
     <string name="boost_dns_google">Google</string>
-    <string name="boost_dns_note">Scan lock + bg data block cut local ping spikes (MLBB stays whitelisted); low-latency Wi-Fi lock runs while recording. Neither fixes weak signal or 2.4 GHz congestion.</string>
+    <string name="boost_dns_note">Network stability disables background scans and limits background data. The selected game and Keep Alive apps are exempt from Data Saver.</string>
     <string name="boost_toggle_auto_launch_on">Auto-apply when tapping Play in Play Hub: ON</string>
     <string name="boost_toggle_auto_launch_off">Auto-apply when tapping Play in Play Hub: OFF</string>
+    <string name="boost_toggle_auto_restore_on">Auto-restore after match (~60s): ON</string>
+    <string name="boost_toggle_auto_restore_off">Auto-restore after match (~60s): OFF</string>
     <string name="boost_btn_apply">Apply Boost Now</string>
-    <string name="boost_btn_reset">Reset All Tweaks</string>
+    <string name="boost_btn_reset">Restore Tweaks</string>
+    <string name="boost_restore_shizuku_unavailable">Shizuku service not connected yet; open Shizuku and retry restore.</string>
+    <string name="boost_auto_restored_toast">TaDuwa auto-restored your normal device settings.</string>
+    <string name="boost_notification_channel_name">TaDuwa Game Boost</string>
+    <string name="boost_notification_text_manual">Match tweaks active — tap Restore Tweaks when finished</string>
+    <string name="boost_notification_action_restore">Restore Tweaks</string>
+    <string name="boost_notification_title_game">Game Boost active · %1$s</string>
+    <string name="boost_notification_text_auto_game">Match tweaks active. Restores about 60 seconds after %1$s leaves the foreground.</string>
     <string name="boost_section_tools">Maintenance &amp; live telemetry</string>
-    <string name="boost_btn_compile">Pre-Compile MLBB (After Updates)</string>
-    <string name="boost_btn_telemetry">Read Live Heat &amp; MLBB Frame Stats</string>
+    <string name="boost_btn_compile">Pre-Compile Game (After Updates)</string>
+    <string name="boost_btn_telemetry">Read Live Heat &amp; Game Frame Stats</string>
     <string name="boost_btn_net_test">Run Network Stability &amp; Jitter Test</string>
     <string name="boost_net_test_running">Testing Wi-Fi radio &amp; 12-probe jitter (~3s)…</string>
     <string name="boost_log_idle">Tap Run Device Capability Check or Apply Boost Now to see live Shizuku output.</string>

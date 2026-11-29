@@ -43,9 +43,8 @@ public class OverlayConsentActivity extends Activity {
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_MEDIA_PROJECTION && resultCode == RESULT_OK && data != null) {
-            SmartRecordingProfileSelector.Mode mode = ScreenRecordingService.loadModePref(this);
-            boolean preferLandscape = ScreenRecordingService.loadPreferLandscapePref(this);
-            SmartRecordingProfileSelector.AudioMode audioMode = ScreenRecordingService.loadAudioModePref(this);
+            GamePreset preset = GameHubStore.getInstance(this).getSelectedGame();
+            SmartRecordingProfileSelector.AudioMode audioMode = preset.audioMode;
             if (audioMode != SmartRecordingProfileSelector.AudioMode.MUTE
                     && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
                     != PackageManager.PERMISSION_GRANTED) {
@@ -53,10 +52,10 @@ public class OverlayConsentActivity extends Activity {
             }
 
             DeviceReadinessDiagnostics.ReadinessReport report =
-                    DeviceReadinessDiagnostics.collect(this, preferLandscape);
+                    DeviceReadinessDiagnostics.collect(this, preset.preferLandscape);
             SmartRecordingProfileSelector.RecordingProfile profile =
                     SmartRecordingProfileSelector.selectProfile(
-                            mode,
+                            preset.recordingMode,
                             report.snapshot,
                             new SmartRecordingProfileSelector.AndroidAvcEncoderChecker());
 

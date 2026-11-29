@@ -48,6 +48,8 @@ public final class FloatingControlOverlay {
 
         void onStopRequested();
 
+        void onRestoreBoostRequested();
+
         void onDismissRequested();
     }
 
@@ -66,6 +68,8 @@ public final class FloatingControlOverlay {
     private LinearLayout collapsedBadge;
     private LinearLayout idleExpandedPanel;
     private LinearLayout activeExpandedPanel;
+    private LinearLayout idleRestoreButton;
+    private LinearLayout activeRestoreButton;
     private TextView timerText;
     private LinearLayout pauseButton;
     private BracketReticleDrawable collapsedReticleDrawable;
@@ -84,6 +88,7 @@ public final class FloatingControlOverlay {
     private float currentWindowAlpha = 1.0f;
     private boolean expanded = false;
     private boolean showing = false;
+    private boolean boostActive = false;
 
     private int inkColor;
     private int creamColor;
@@ -205,6 +210,8 @@ public final class FloatingControlOverlay {
         collapsedBadge = null;
         idleExpandedPanel = null;
         activeExpandedPanel = null;
+        idleRestoreButton = null;
+        activeRestoreButton = null;
         timerText = null;
         pauseButton = null;
         collapsedReticleDrawable = null;
@@ -213,6 +220,20 @@ public final class FloatingControlOverlay {
         pauseButtonBg = null;
         showing = false;
         expanded = false;
+    }
+
+    public void setBoostActive(boolean active) {
+        this.boostActive = active;
+        int vis = active ? View.VISIBLE : View.GONE;
+        if (idleRestoreButton != null) {
+            idleRestoreButton.setVisibility(vis);
+        }
+        if (activeRestoreButton != null) {
+            activeRestoreButton.setVisibility(vis);
+        }
+        if (showing && expanded && rootView != null) {
+            rootView.post(this::clampPositionToScreen);
+        }
     }
 
     public void setTemporarilyHidden(boolean hidden) {
@@ -339,6 +360,40 @@ public final class FloatingControlOverlay {
             }
         });
         idleExpandedPanel.addView(recordNewButton);
+
+        idleRestoreButton = new LinearLayout(context);
+        idleRestoreButton.setOrientation(LinearLayout.HORIZONTAL);
+        idleRestoreButton.setGravity(Gravity.CENTER);
+        idleRestoreButton.setPadding(dp(10), dp(6), dp(10), dp(6));
+        idleRestoreButton.setClickable(true);
+        idleRestoreButton.setFocusable(true);
+        idleRestoreButton.setContentDescription(context.getString(R.string.fiesta_pop_cd_restore));
+        LinearLayout.LayoutParams idleRestoreLp = new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(48));
+        idleRestoreLp.setMarginEnd(dp(5));
+        idleRestoreButton.setLayoutParams(idleRestoreLp);
+        idleRestoreButton.setBackground(createActionTileBg(amberColor, inkColor));
+        View idleRestoreIcon = createDrawableView(dp(18), new RestoreArrowDrawable(inkColor));
+        LinearLayout.LayoutParams idleRestoreIconLp = new LinearLayout.LayoutParams(dp(18), dp(18));
+        idleRestoreIconLp.setMarginEnd(dp(5));
+        idleRestoreIcon.setLayoutParams(idleRestoreIconLp);
+        idleRestoreButton.addView(idleRestoreIcon);
+        TextView idleRestoreLabel = new TextView(context);
+        idleRestoreLabel.setText(R.string.fiesta_pop_restore_label);
+        idleRestoreLabel.setTextColor(inkColor);
+        idleRestoreLabel.setTextSize(12f);
+        idleRestoreLabel.setTypeface(Typeface.DEFAULT_BOLD);
+        idleRestoreLabel.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        idleRestoreButton.addView(idleRestoreLabel);
+        idleRestoreButton.setVisibility(boostActive ? View.VISIBLE : View.GONE);
+        idleRestoreButton.setOnClickListener(v -> {
+            setExpanded(false);
+            if (actionListener != null) {
+                actionListener.onRestoreBoostRequested();
+            }
+        });
+        idleExpandedPanel.addView(idleRestoreButton);
+
         idleExpandedPanel.addView(createCloseButton());
         idleExpandedPanel.addView(createCollapseButton(lilacColor));
         rootView.addView(idleExpandedPanel);
@@ -405,6 +460,26 @@ public final class FloatingControlOverlay {
             }
         });
         activeExpandedPanel.addView(screenshotButton);
+
+        activeRestoreButton = new LinearLayout(context);
+        activeRestoreButton.setOrientation(LinearLayout.HORIZONTAL);
+        activeRestoreButton.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams activeRestoreLp = new LinearLayout.LayoutParams(dp(48), dp(48));
+        activeRestoreLp.setMarginEnd(dp(5));
+        activeRestoreButton.setLayoutParams(activeRestoreLp);
+        activeRestoreButton.setClickable(true);
+        activeRestoreButton.setFocusable(true);
+        activeRestoreButton.setContentDescription(context.getString(R.string.fiesta_pop_cd_restore));
+        activeRestoreButton.setBackground(createActionTileBg(lilacColor, inkColor));
+        activeRestoreButton.addView(createDrawableView(dp(22), new RestoreArrowDrawable(inkColor)));
+        activeRestoreButton.setVisibility(boostActive ? View.VISIBLE : View.GONE);
+        activeRestoreButton.setOnClickListener(v -> {
+            setExpanded(false);
+            if (actionListener != null) {
+                actionListener.onRestoreBoostRequested();
+            }
+        });
+        activeExpandedPanel.addView(activeRestoreButton);
 
         LinearLayout stopButton = new LinearLayout(context);
         stopButton.setOrientation(LinearLayout.HORIZONTAL);
@@ -699,7 +774,9 @@ public final class FloatingControlOverlay {
         }
         int[] screen = readScreenSize();
         int fallbackW = expanded
-                ? dp(overlayState == OverlayState.IDLE ? 160 : 320)
+                ? dp(overlayState == OverlayState.IDLE
+                        ? (boostActive ? 250 : 160)
+                        : (boostActive ? 375 : 320))
                 : dp(52);
         int viewW = rootView.getWidth() > 0 ? rootView.getWidth() : fallbackW;
         int viewH = rootView.getHeight() > 0 ? rootView.getHeight() : dp(expanded ? 58 : 52);
@@ -1121,6 +1198,62 @@ public final class FloatingControlOverlay {
         @Override
         public void setColorFilter(ColorFilter colorFilter) {
             crossPaint.setColorFilter(colorFilter);
+        }
+
+        @Override
+        public int getOpacity() {
+            return PixelFormat.TRANSLUCENT;
+        }
+    }
+
+    /**
+     * Counter-clockwise undo/restore arrow glyph on a 24x24 canvas.
+     */
+    private static final class RestoreArrowDrawable extends Drawable {
+        private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+
+        RestoreArrowDrawable(int inkColor) {
+            strokePaint.setStyle(Paint.Style.STROKE);
+            strokePaint.setStrokeCap(Paint.Cap.ROUND);
+            strokePaint.setStrokeJoin(Paint.Join.ROUND);
+            strokePaint.setColor(inkColor);
+            strokePaint.setStrokeWidth(2.4f);
+        }
+
+        @Override
+        public void draw(Canvas canvas) {
+            Rect b = getBounds();
+            if (b.isEmpty()) {
+                return;
+            }
+            canvas.save();
+            canvas.translate(b.left, b.top);
+            canvas.scale(b.width() / 24f, b.height() / 24f);
+
+            Path arc = new Path();
+            arc.moveTo(5.5f, 9f);
+            arc.cubicTo(7.2f, 5.8f, 10.8f, 4.5f, 14.3f, 5.4f);
+            arc.cubicTo(17.8f, 6.3f, 20f, 9.6f, 19.5f, 13.3f);
+            arc.cubicTo(19f, 16.9f, 15.8f, 19.5f, 12f, 19.5f);
+            arc.cubicTo(9.2f, 19.5f, 6.7f, 18f, 5.4f, 15.6f);
+            canvas.drawPath(arc, strokePaint);
+
+            Path head = new Path();
+            head.moveTo(4.5f, 5.2f);
+            head.lineTo(5.2f, 9.5f);
+            head.lineTo(9.5f, 8.8f);
+            canvas.drawPath(head, strokePaint);
+            canvas.restore();
+        }
+
+        @Override
+        public void setAlpha(int alpha) {
+            strokePaint.setAlpha(alpha);
+        }
+
+        @Override
+        public void setColorFilter(ColorFilter colorFilter) {
+            strokePaint.setColorFilter(colorFilter);
         }
 
         @Override

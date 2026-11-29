@@ -111,21 +111,14 @@ public class ScreenRecordingService extends Service {
     private Uri outputUri;
     private String outputDisplayName;
     private WifiManager.WifiLock lowLatencyWifiLock;
+    private int activeFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
     private boolean cleaningUp = false;
     private volatile boolean capturingScreenshot = false;
 
-    public static void savePreferences(
-            Context context,
-            SmartRecordingProfileSelector.Mode mode,
-            boolean preferLandscape,
-            SmartRecordingProfileSelector.AudioMode audioMode,
-            boolean showPopIcon) {
+    public static void saveShowPopIconPref(Context context, boolean showPopIcon) {
         SharedPreferences prefs = context.getApplicationContext()
                 .getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
         prefs.edit()
-                .putString(KEY_MODE, mode.name())
-                .putBoolean(KEY_LANDSCAPE, preferLandscape)
-                .putString(KEY_AUDIO_MODE, audioMode.name())
                 .putBoolean(KEY_SHOW_POP_ICON, showPopIcon)
                 .apply();
     }
@@ -248,15 +241,19 @@ public class ScreenRecordingService extends Service {
         }
 
         createNotificationChannel();
-        startForeground(NOTIFICATION_ID, buildRecordingNotification(width, height, fps, false), fgsType);
-
-        if (resultCode != Activity.RESULT_OK || resultData == null) {
-            failAndStop("Missing user consent token.");
-            return;
-        }
-
         synchronized (lock) {
             if (recordingActive) {
+                startForeground(
+                        NOTIFICATION_ID,
+                        buildRecordingNotification(activeWidth, activeHeight, activeFps, recordingPaused),
+                        activeFgsType);
+                return;
+            }
+            activeFgsType = fgsType;
+            startForeground(NOTIFICATION_ID, buildRecordingNotification(width, height, fps, false), fgsType);
+
+            if (resultCode != Activity.RESULT_OK || resultData == null) {
+                failAndStop("Missing user consent token.");
                 return;
             }
             try {
@@ -356,6 +353,7 @@ public class ScreenRecordingService extends Service {
                     internalAudioRecorder.releaseQuietly();
                     internalAudioRecorder = null;
                 }
+                showToastOnMainThread(getString(R.string.toast_audio_fallback_mute));
                 prepareRecorderWithBaselineFallback(
                         width, height, fps, bitrate, preferBaseline, SmartRecordingProfileSelector.AudioMode.MUTE);
                 captureSurface = mediaRecorder.getSurface();

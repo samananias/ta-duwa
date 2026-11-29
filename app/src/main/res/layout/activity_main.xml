@@ -74,178 +74,189 @@
         </LinearLayout>
 
         <!-- Section 01: Play Hub Card -->
-        <FrameLayout
+        <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginBottom="16dp"
             android:background="@drawable/bg_card"
+            android:orientation="vertical"
             android:paddingStart="15dp"
             android:paddingTop="15dp"
             android:paddingEnd="18dp"
             android:paddingBottom="18dp">
 
-            <ImageView
-                android:layout_width="72dp"
-                android:layout_height="72dp"
-                android:layout_gravity="top|end"
-                android:clickable="false"
-                android:focusable="false"
-                android:importantForAccessibility="no"
-                android:scaleType="fitCenter"
-                android:src="@drawable/ic_fiesta_hero_reticle" />
-
-            <LinearLayout
+            <TextView
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:orientation="vertical">
+                android:drawableEnd="@drawable/ic_fiesta_hero_reticle"
+                android:drawablePadding="8dp"
+                android:gravity="center_vertical"
+                android:letterSpacing="-0.03"
+                android:minHeight="72dp"
+                android:text="@string/section_launch_title"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="32sp"
+                android:textStyle="bold" />
 
-                <TextView
+            <TextView
+                android:id="@+id/tvSelectedGame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/game_mlbb_name"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <HorizontalScrollView
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:fillViewport="true">
+
+                <LinearLayout
+                    android:id="@+id/layoutGameChips"
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
-                    android:layout_marginEnd="80dp"
                     android:gravity="center_vertical"
-                    android:letterSpacing="-0.03"
-                    android:minHeight="48dp"
-                    android:text="@string/section_launch_title"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="32sp"
-                    android:textStyle="bold" />
+                    android:orientation="horizontal">
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:layout_marginEnd="80dp"
-                    android:text="@string/game_mlbb_name"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
+                    <Button
+                        android:id="@+id/btnAddGames"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:background="@drawable/bg_button_secondary"
+                        android:contentDescription="@string/hub_add_games_accessibility"
+                        android:minHeight="48dp"
+                        android:text="@string/hub_add_games"
+                        android:textAllCaps="false"
+                        android:textColor="@color/fiesta_ink" />
+                </LinearLayout>
+            </HorizontalScrollView>
 
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="10dp"
-                    android:text="@string/launch_note"
-                    android:textColor="@color/fiesta_muted"
-                    android:textSize="12sp" />
+            <TextView
+                android:id="@+id/tvGamePresetSummary"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:layout_marginBottom="10dp"
+                android:textColor="@color/fiesta_muted"
+                android:textSize="12sp" />
 
-                <TextView
-                    android:id="@+id/tvReadyAdvisory"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="10dp"
-                    android:background="@color/fiesta_warning"
-                    android:padding="8dp"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="12sp"
-                    android:textStyle="bold"
-                    android:visibility="gone" />
+            <TextView
+                android:id="@+id/tvReadyAdvisory"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="10dp"
+                android:background="@color/fiesta_warning"
+                android:padding="8dp"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="12sp"
+                android:textStyle="bold"
+                android:visibility="gone" />
+
+            <Button
+                android:id="@+id/btnRecordAndLaunch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:background="@drawable/bg_button_primary"
+                android:minHeight="52dp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="8dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_record_and_launch"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnLaunchMlbb"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_button_secondary"
+                android:minHeight="48dp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="8dp"
+                android:stateListAnimator="@null"
+                android:text="@string/btn_launch_mlbb"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <!-- Inline active recording controls (Pause/Resume + Screenshot) -->
+            <LinearLayout
+                android:id="@+id/layoutActiveControls"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:orientation="horizontal"
+                android:visibility="gone"
+                tools:ignore="ButtonStyle">
 
                 <Button
-                    android:id="@+id/btnRecordAndLaunch"
-                    android:layout_width="match_parent"
+                    android:id="@+id/btnPauseResumeMain"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:background="@drawable/bg_button_primary"
-                    android:minHeight="52dp"
-                    android:paddingStart="14dp"
-                    android:paddingTop="8dp"
-                    android:paddingEnd="14dp"
-                    android:paddingBottom="8dp"
-                    android:stateListAnimator="@null"
-                    android:text="@string/btn_record_and_launch"
-                    android:textAllCaps="false"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="15sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnLaunchMlbb"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/bg_button_secondary"
+                    android:layout_marginEnd="4dp"
+                    android:layout_weight="1"
                     android:minHeight="48dp"
-                    android:paddingStart="14dp"
+                    android:paddingStart="8dp"
                     android:paddingTop="8dp"
-                    android:paddingEnd="14dp"
+                    android:paddingEnd="8dp"
                     android:paddingBottom="8dp"
                     android:stateListAnimator="@null"
-                    android:text="@string/btn_launch_mlbb"
+                    android:text="@string/btn_pause_recording"
                     android:textAllCaps="false"
                     android:textColor="@color/fiesta_ink"
                     android:textSize="13sp"
                     android:textStyle="bold" />
 
-                <!-- Inline active recording controls (Pause/Resume + Screenshot) -->
-                <LinearLayout
-                    android:id="@+id/layoutActiveControls"
-                    android:layout_width="match_parent"
+                <Button
+                    android:id="@+id/btnScreenshotMain"
+                    android:layout_width="0dp"
                     android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:orientation="horizontal"
-                    android:visibility="gone"
-                    tools:ignore="ButtonStyle">
-
-                    <Button
-                        android:id="@+id/btnPauseResumeMain"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginEnd="4dp"
-                        android:layout_weight="1"
-                        android:minHeight="48dp"
-                        android:paddingStart="8dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="8dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/btn_pause_recording"
-                        android:textAllCaps="false"
-                        android:textColor="@color/fiesta_ink"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-
-                    <Button
-                        android:id="@+id/btnScreenshotMain"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_marginStart="4dp"
-                        android:layout_weight="1"
-                        android:background="@drawable/bg_button_secondary"
-                        android:minHeight="48dp"
-                        android:paddingStart="8dp"
-                        android:paddingTop="8dp"
-                        android:paddingEnd="8dp"
-                        android:paddingBottom="8dp"
-                        android:stateListAnimator="@null"
-                        android:text="@string/btn_take_screenshot"
-                        android:textAllCaps="false"
-                        android:textColor="@color/fiesta_ink"
-                        android:textSize="13sp"
-                        android:textStyle="bold" />
-                </LinearLayout>
-
-                <TextView
-                    android:id="@+id/tvRecordingStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="10dp"
-                    android:text="@string/recording_idle"
+                    android:layout_marginStart="4dp"
+                    android:layout_weight="1"
+                    android:background="@drawable/bg_button_secondary"
+                    android:minHeight="48dp"
+                    android:paddingStart="8dp"
+                    android:paddingTop="8dp"
+                    android:paddingEnd="8dp"
+                    android:paddingBottom="8dp"
+                    android:stateListAnimator="@null"
+                    android:text="@string/btn_take_screenshot"
+                    android:textAllCaps="false"
                     android:textColor="@color/fiesta_ink"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textStyle="bold" />
-
-                <TextView
-                    android:id="@+id/tvMlbbStatus"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="4dp"
-                    android:text="@string/mlbb_not_installed"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="12sp"
-                    android:visibility="gone" />
             </LinearLayout>
-        </FrameLayout>
+
+            <TextView
+                android:id="@+id/tvRecordingStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:text="@string/recording_idle"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="12sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvMlbbStatus"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="12sp"
+                android:visibility="gone" />
+        </LinearLayout>
 
         <!-- Compact Game Boost Entry Bar -->
         <TextView
@@ -293,7 +304,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:baselineAligned="false"
-                android:orientation="horizontal">
+                android:divider="@drawable/divider_readiness_column"
+                android:orientation="horizontal"
+                android:showDividers="middle">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -323,11 +336,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
-                <View
-                    android:layout_width="2dp"
-                    android:layout_height="match_parent"
-                    android:background="@color/fiesta_ink" />
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -368,7 +376,9 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:baselineAligned="false"
-                android:orientation="horizontal">
+                android:divider="@drawable/divider_readiness_column"
+                android:orientation="horizontal"
+                android:showDividers="middle">
 
                 <LinearLayout
                     android:layout_width="0dp"
@@ -398,11 +408,6 @@
                         android:textSize="13sp"
                         android:textStyle="bold" />
                 </LinearLayout>
-
-                <View
-                    android:layout_width="2dp"
-                    android:layout_height="match_parent"
-                    android:background="@color/fiesta_ink" />
 
                 <LinearLayout
                     android:layout_width="0dp"

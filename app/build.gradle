@@ -1,20 +1,20 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace 'ph.taduwa.app'
+    namespace = 'ph.taduwa.app'
     compileSdk 36
 
     defaultConfig {
         applicationId 'ph.taduwa.app'
         minSdk 29
         targetSdk 36
-        versionCode 5
-        versionName '0.5.0'
+        versionCode 6
+        versionName '0.6.0'
     }
 
     buildFeatures {
-        aidl true
-        buildConfig true
+        aidl = true
+        buildConfig = true
     }
 
     buildTypes {
@@ -23,7 +23,7 @@ android {
         }
         release {
             minifyEnabled true
-            shrinkResources true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
     }

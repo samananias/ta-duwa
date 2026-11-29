@@ -6,6 +6,7 @@ import android.os.Looper;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Socket;
+import java.util.Arrays;
 import java.util.Locale;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -118,12 +119,20 @@ public final class NetworkLatencyChecker {
         return thread;
     });
     private final Handler mainHandler = new Handler(Looper.getMainLooper());
+    private volatile boolean shutdownRequested = false;
 
     public void runProbe(Callback callback) {
         executor.execute(() -> {
             long[] samples = new long[ATTEMPT_COUNT];
+            Arrays.fill(samples, -1L);
             for (int i = 0; i < ATTEMPT_COUNT; i++) {
+                if (shutdownRequested || Thread.currentThread().isInterrupted()) {
+                    break;
+                }
                 samples[i] = measureSingleTcpHandshake(DEFAULT_HOST, DEFAULT_PORT, TIMEOUT_MS);
+            }
+            if (shutdownRequested) {
+                return;
             }
             ProbeResult result = summarizeLatencies(samples);
             mainHandler.post(() -> callback.onComplete(result));
@@ -133,7 +142,11 @@ public final class NetworkLatencyChecker {
     public void runStabilityTest(StabilityCallback callback) {
         executor.execute(() -> {
             long[] samples = new long[STABILITY_ATTEMPT_COUNT];
+            Arrays.fill(samples, -1L);
             for (int i = 0; i < STABILITY_ATTEMPT_COUNT; i++) {
+                if (shutdownRequested || Thread.currentThread().isInterrupted()) {
+                    break;
+                }
                 samples[i] = measureSingleTcpHandshake(DEFAULT_HOST, DEFAULT_PORT, TIMEOUT_MS);
                 if (i + 1 < STABILITY_ATTEMPT_COUNT) {
                     try {
@@ -144,12 +157,16 @@ public final class NetworkLatencyChecker {
                     }
                 }
             }
+            if (shutdownRequested) {
+                return;
+            }
             StabilityResult result = summarizeStability(samples);
             mainHandler.post(() -> callback.onComplete(result));
         });
     }
 
     public void shutdown() {
+        shutdownRequested = true;
         executor.shutdownNow();
     }
 
@@ -200,16 +217,13 @@ public final class NetworkLatencyChecker {
         int deltaCount = 0;
         long prevValid = -1;
         int spikes = 0;
-        long spikeThreshold = Math.min(basic.minMs + 35L, 100L);
-        if (basic.minMs >= 65L) {
-            spikeThreshold = basic.minMs + 35L;
-        }
+        long spikeThreshold = basic.minMs + 35L;
 
         for (long sample : samplesMs) {
             if (sample < 0) {
                 continue;
             }
-            if (sample >= Math.max(basic.minMs + 35L, 100L) || (sample - basic.minMs >= 35L)) {
+            if (sample >= spikeThreshold) {
                 spikes++;
             }
             if (prevValid >= 0) {

@@ -46,6 +46,9 @@ public class ShizukuBoostUserService extends IShizukuBoostService.Stub {
                 return "EXIT=-1\nNull command argument";
             }
         }
+        if (!GameBoostCommands.isAllowedExecutable(argv[0])) {
+            return "EXIT=-5\nDisallowed command: " + argv[0];
+        }
         int clampedTimeout = Math.max(MIN_TIMEOUT_SECONDS, Math.min(MAX_TIMEOUT_SECONDS, timeoutSeconds));
 
         Process process = null;

@@ -1,8 +1,8 @@
-# TaDuwa (`ph.taduwa.app` — v0.5.0)
+# TaDuwa (`ph.taduwa.app` — v0.6.0)
 
 **Duwa ta. Play smart.** — *Check your phone, record cleanly, and optionally tune your session with non-root Shizuku controls.*
 
-TaDuwa is a lightweight native Android companion app (Java 17 + Android Framework XML Views) built around launching, checking readiness for, recording, and tuning **Mobile Legends: Bang Bang** (`com.mobile.legends`).
+TaDuwa is a native Android companion app (Java 17 and Android Framework XML Views) for launching installed games, checking device readiness, recording gameplay, and applying optional Game Boost presets.
 
 ---
 
@@ -10,17 +10,17 @@ TaDuwa is a lightweight native Android companion app (Java 17 + Android Framewor
 
 To avoid any confusion about how TaDuwa works:
 
-- **No game modification:** Launches *Mobile Legends: Bang Bang* normally via standard Android intents. It never modifies, patches, hooks, or injects into game binaries or APKs.
+- **Standard Android launching:** Play Hub starts games through their launcher activities.
 - **Shizuku is optional (no root needed):** Play Hub, Device Check, Screen/Audio Recording, and the Floating Pop Icon work out of the box without Shizuku.
 - **Honest network diagnostics:** The `Run TCP Check` (`1.1.1.1:443`, 3 connections) and 12-probe stability/jitter test measure *local connection latency and jitter* — explicitly **not** Mobile Legends in-game server ping.
-- **Realistic network boost scope:** The Network Stability controls reduce *local device interference* (background Wi-Fi/BLE scans, competing background app traffic via Data Saver while keeping MLBB whitelisted, and a `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` lock while actively recording). They cannot override weak Wi-Fi signal, `2.4 GHz` router congestion, or ISP routing.
+- **Local network controls:** Network Stability limits background Wi-Fi/BLE scans and uses Data Saver with exemptions for the selected game and Keep Alive apps. Recording uses a `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` lock when supported.
 
 ---
 
-## Key Features (`v0.5.0`)
+## Key Features (`v0.6.0`)
 
 ### 1. Play Hub & Device Check
-- **Play Hub:** One-tap **Record & Play** or **Play only** launch actions for *Mobile Legends: Bang Bang* (and screen-only fallback if MLBB isn't installed).
+- **Play Hub:** Use **+ Add** to choose games from installed launcher apps, then select a game to **Record & Play** or **Play only**. Each game remembers its recording, audio, and Boost settings. Existing Mobile Legends preferences migrate automatically, and screen-only recording is available when the selected game is unavailable.
 - **Device Readiness Snapshot:** Live memory headroom, thermal status, display refresh/power saver state, and active network type, plus shortcuts to system **Internet** and **Focus / DND** settings.
 - **Optional TCP Handshake Check:** Measures 3-attempt public TCP handshake timing against `1.1.1.1:443`.
 
@@ -34,23 +34,25 @@ To avoid any confusion about how TaDuwa works:
 - **Pause, Resume & Output:** Pause/resume mid-recording (device encoder permitting), save local MP4s under `Movies/TaDuwa`, save screenshots under `Pictures/TaDuwa`, and hold Android's `WIFI_MODE_FULL_LOW_LATENCY` lock while actively recording.
 
 ### 3. Floating Pop Icon Overlay
-- Optional overlay (`SYSTEM_ALERT_WINDOW`) showing compact floating controls over MLBB during or between matches.
+- Optional overlay (`SYSTEM_ALERT_WINDOW`) showing compact floating recording and Restore controls during or between matches.
 - Supports dragging to the bottom-center dismiss target as well as an idle close (`×`) button.
 
 ### 4. Optional Shizuku Game Boost & Network Stability Suite
 Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android Wireless Debugging — no root required) through an isolated AIDL `UserService`:
 - **Android Game Mode & Render Scale Profiles:**
-  - **Off:** system default
-  - **Performance:** Android Performance Game Mode at 100% resolution
-  - **Smooth GPU (85%):** Performance mode + 85% render scale
-  - **Cooling GPU (75%):** Performance mode + 75% render scale for heavy thermal load
+  - **Off:** keeps the current Android Game Mode settings
+  - **Performance:** requests Android Performance Game Mode at full resolution
+  - **Smooth GPU (85%):** requests Performance mode with 85% render scale
+  - **Cooling GPU (75%):** requests Performance mode with 75% render scale
+  - TaDuwa applies a Game Mode profile only when it can read and restore the prior mode and overlay on that device. Render scale changes can require a game restart.
 - **Session & Network Controls:**
-  - **Quiet heavy background apps:** stops a curated list of heavy third-party background apps (protecting system/input/Shizuku/MLBB packages).
-  - **Priority Do Not Disturb on boost** & **Auto-apply when tapping Play in Play Hub**.
-  - **Network stability:** turns off background Wi-Fi/BLE always-on scanning and enables Data Saver (`restrict-background`) while keeping MLBB explicitly whitelisted (`restrict-background-whitelist`).
+  - **Quiet heavy background apps & Keep Alive:** skips the target game, protected packages, and companion apps you choose when stopping apps from the curated list.
+  - **Priority Do Not Disturb on boost** and **Auto-apply when tapping Play in Play Hub** are available per game. Auto-apply is opt-in for newly added games.
+  - **Restore Tweaks:** the Game Boost screen, Pop Icon, and active notification restore the same saved session. TaDuwa retries incomplete restores while it is running and Shizuku is available. If Android stops TaDuwa, reopening it resumes monitoring and recovery.
+  - **Auto-restore:** applies after about 60 seconds outside the game's foreground following a detected launch. Recovery restores the prior Game Mode, scan flags, Data Saver, DND and Private DNS settings touched by the session, plus removes only the exemptions TaDuwa added.
+  - **Network stability:** turns off background Wi-Fi/BLE scanning and enables Data Saver with exemptions for the selected game and installed Keep Alive apps.
   - **Private DNS (optional):** choose `System`, `1.1.1.1` (`one.one.one.one`), or `Google` (`dns.google`).
-- **Maintenance, Diagnostics & Full Reset:**
-  - **Pre-Compile MLBB (After Updates)** (`cmd package compile -m speed`), **Read Live Heat & MLBB Frame Stats**, **Run Network Stability & Jitter Test** (12-probe jitter check + Wi-Fi radio frequency/link-speed/TX-retry diagnostics), and one-tap **Reset All Tweaks**.
+- **Maintenance and diagnostics:** **Verify Active Boost** checks live settings for the active session. Game Boost also offers **Pre-Compile Game**, **Read Live Heat & Game Frame Stats**, and **Run Network Stability & Jitter Test**.
 
 ---
 
@@ -59,7 +61,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 | Component | Details |
 | :--- | :--- |
 | **Application ID** | `ph.taduwa.app` |
-| **Version** | `0.5.0` (`versionCode 5`) |
+| **Version** | `0.6.0` (`versionCode 6`) |
 | **Android SDK** | `minSdk 29` (Android 10+), `compileSdk 36`, `targetSdk 36` |
 | **Language & UI** | Java 17 + Android Framework XML Views (`android.useAndroidX=true`) |
 | **Build Tools** | Gradle `9.3.1`, Android Gradle Plugin `8.12.0` |
@@ -73,9 +75,9 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 
 - **`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`:** Connectivity state, optional TCP/jitter checks, and keeping `WIFI_MODE_FULL_LOW_LATENCY` / recording wakes active safely.
 - **`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`, `RECORD_AUDIO`:** Required for foreground screen capture and optional game/mic audio capture.
-- **`POST_NOTIFICATIONS`:** Foreground recording status notification with pause/resume/stop actions.
+- **`POST_NOTIFICATIONS`:** Recording and Boost notifications with recording controls and Quick Restore.
 - **`SYSTEM_ALERT_WINDOW`:** Optional permission for the Floating Pop Icon overlay.
-- **`<queries>`:** Visibility for `com.mobile.legends` and `moe.shizuku.privileged.api`.
+- **`<queries>`:** Visibility for launcher activities, the default Mobile Legends game, and Shizuku.
 
 ---
 
@@ -103,6 +105,17 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 ---
 
 ## Real-Device Testing Helper (ADB)
+
+### v0.6.0 in-game checklist: Mobile Legends only
+
+Select **Mobile Legends: Bang Bang** in Play Hub. You don't need to add or install another game. This pass covers the Mobile Legends preset; switching between games and keeping their presets separate are outside its scope.
+
+1. **Play Hub and recording:** Change a recording or audio preference, leave and reopen TaDuwa, and confirm the Mobile Legends preset kept your choice. Use **Play only** to launch without starting a recording. Then try **Record & Play** with the Floating Pop Icon enabled and allow Android's screen-capture prompt. Pause, resume, and stop a short recording from the icon, then play the saved clip from `Movies/TaDuwa`.
+2. **Keep Alive and live verification:** With Shizuku connected, open **Game Boost** for Mobile Legends. Note your original Data Saver setting. With **Network stability** on, pick an installed companion app in **Keep Alive Apps** if you have one, then tap **Apply Boost Now**. Use **Verify Active Boost** to check the active settings and Data Saver exemptions. Keep Alive tells TaDuwa not to stop selected apps and gives them a Data Saver exemption during Network Stability; it doesn't prevent Android itself from closing them.
+3. **Quick Restore:** While boost is active, open the Floating Pop Icon during a recording and tap **Restore**. On a separate boosted run, try **Restore Tweaks** in the Game Boost notification (allow notifications if needed). Either action should end the boost and return the settings it changed to their pre-boost values. If a shortcut isn't available, use **Restore Tweaks** in Game Boost.
+4. **Auto-restore:** Turn on **Auto-restore after match** and **Auto-apply when tapping Play in Play Hub**, then launch Mobile Legends from TaDuwa. Briefly switch out and return before a minute is up; boost should stay active. Leave the game in the background for about a minute, then check that the boost notification cleared and Data Saver is back to its original setting. This uses foreground detection, not the end-of-match screen. If restore is pending, reconnect Shizuku and reopen TaDuwa.
+
+### ADB helper
 
 Connect a physical Android device with **USB Debugging** enabled and accept the RSA prompt:
 

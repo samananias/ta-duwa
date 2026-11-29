@@ -129,7 +129,7 @@
                 android:textStyle="bold" />
         </LinearLayout>
 
-        <!-- Card 2: MLBB Performance Profile & Match Prep -->
+        <!-- Card 2: Performance Profile & Match Prep -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -151,6 +151,26 @@
                 android:textColor="@color/fiesta_muted"
                 android:textSize="12sp"
                 android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvBoostTargetGame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="15sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnSwitchBoostGame"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:background="@drawable/bg_button_secondary"
+                android:minHeight="48dp"
+                android:text="@string/boost_switch_game"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink" />
 
             <LinearLayout
                 android:layout_width="match_parent"
@@ -270,6 +290,33 @@
                 android:textColor="@color/fiesta_panel"
                 android:textSize="13sp"
                 android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnKeepAliveApps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_mode_unselected"
+                android:minHeight="48dp"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp"
+                android:stateListAnimator="@null"
+                android:text="@string/boost_keep_alive_none"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:id="@+id/tvKeepAliveNote"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="4dp"
+                android:text="@string/boost_keep_alive_note"
+                android:textColor="@color/fiesta_muted"
+                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnToggleAutoDnd"
@@ -410,6 +457,24 @@
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
+            <Button
+                android:id="@+id/btnToggleAutoRestore"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="6dp"
+                android:background="@drawable/bg_mode_selected"
+                android:minHeight="48dp"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp"
+                android:stateListAnimator="@null"
+                android:text="@string/boost_toggle_auto_restore_on"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_panel"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
             <LinearLayout
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -455,6 +520,16 @@
                     android:textSize="13sp"
                     android:textStyle="bold" />
             </LinearLayout>
+            <Button
+                android:id="@+id/btnVerifyBoost"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_button_secondary"
+                android:minHeight="48dp"
+                android:text="@string/boost_verify_active"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink" />
         </LinearLayout>
 
         <!-- Card 3: Maintenance & Real Telemetry -->

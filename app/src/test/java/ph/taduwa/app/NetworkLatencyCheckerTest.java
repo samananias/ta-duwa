@@ -67,4 +67,19 @@ public class NetworkLatencyCheckerTest {
         assertEquals("OFFLINE / FAILED", offline.rating);
         assertEquals(0, offline.succeeded);
     }
+
+    @Test
+    public void summarizeStability_treatsInterruptedTailFailuresAsFailedAndChecksSpikeBoundary() {
+        NetworkLatencyChecker.StabilityResult interrupted = NetworkLatencyChecker.summarizeStability(
+                new long[] { 20L, 21L, 19L, -1L, -1L });
+        assertEquals(3, interrupted.succeeded);
+        assertEquals(5, interrupted.total);
+        assertEquals(19L, interrupted.minMs);
+        assertEquals("SPIKY / UNSTABLE", interrupted.rating);
+
+        NetworkLatencyChecker.StabilityResult boundarySpike = NetworkLatencyChecker.summarizeStability(
+                new long[] { 20L, 54L, 20L, 55L, 20L });
+        assertEquals(1, boundarySpike.spikeCount);
+        assertEquals("SPIKY / UNSTABLE", boundarySpike.rating);
+    }
 }

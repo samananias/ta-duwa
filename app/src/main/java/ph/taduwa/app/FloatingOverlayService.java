@@ -7,6 +7,7 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.provider.Settings;
+import android.widget.Toast;
 
 /**
  * Decoupled overlay service keeping the Option B floating Pop Icon alive across
@@ -19,13 +20,22 @@ public class FloatingOverlayService extends Service {
     public static final String ACTION_UPDATE_PAUSED = "ph.taduwa.app.overlay.UPDATE_PAUSED";
     public static final String ACTION_SET_IDLE = "ph.taduwa.app.overlay.SET_IDLE";
     public static final String ACTION_DISMISS = "ph.taduwa.app.overlay.DISMISS";
+    public static final String ACTION_UPDATE_BOOST_ACTIVE = "ph.taduwa.app.overlay.UPDATE_BOOST_ACTIVE";
 
     public static final String EXTRA_PAUSED = "paused";
+    public static final String EXTRA_BOOST_ACTIVE = "boost_active";
 
     private static final Handler MAIN_HANDLER = new Handler(Looper.getMainLooper());
     private static volatile FloatingOverlayService activeInstance;
 
     private FloatingControlOverlay overlay;
+    private ShizukuBoostManager boostManager;
+    private final ShizukuBoostManager.SessionListener boostSessionListener =
+            (boostActive, autoRestoreEnabled) -> {
+                if (overlay != null && overlay.isShowing()) {
+                    overlay.setBoostActive(boostActive);
+                }
+            };
 
     public static boolean isOverlayVisible() {
         FloatingOverlayService instance = activeInstance;
@@ -41,16 +51,40 @@ public class FloatingOverlayService extends Service {
         });
     }
 
+    public static void updateBoostActive(Context context, boolean boostActive) {
+        MAIN_HANDLER.post(() -> {
+            FloatingOverlayService instance = activeInstance;
+            if (instance != null && instance.overlay != null && instance.overlay.isShowing()) {
+                instance.overlay.setBoostActive(boostActive);
+            }
+        });
+    }
+
     public static void sendOverlayCommand(Context context, String action) {
+        FloatingOverlayService instance = activeInstance;
+        if (instance != null) {
+            MAIN_HANDLER.post(() -> {
+                FloatingOverlayService live = activeInstance;
+                if (live != null) {
+                    live.handleOverlayAction(action, false, false);
+                }
+            });
+            return;
+        }
         Intent intent = new Intent(context.getApplicationContext(), FloatingOverlayService.class);
         intent.setAction(action);
-        context.getApplicationContext().startService(intent);
+        try {
+            context.getApplicationContext().startService(intent);
+        } catch (RuntimeException ignored) {
+        }
     }
 
     @Override
     public void onCreate() {
         super.onCreate();
         activeInstance = this;
+        boostManager = ShizukuBoostManager.getInstance(this);
+        boostManager.addSessionListener(boostSessionListener);
     }
 
     @Override
@@ -64,38 +98,55 @@ public class FloatingOverlayService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        boolean paused = intent.getBooleanExtra(EXTRA_PAUSED, false);
+        boolean boostActive = intent.getBooleanExtra(EXTRA_BOOST_ACTIVE,
+                boostManager != null && boostManager.isBoostActive());
+        handleOverlayAction(action, paused, boostActive);
+        return START_NOT_STICKY;
+    }
+
+    private void handleOverlayAction(String action, boolean paused, boolean boostActiveFromIntent) {
         if (ACTION_DISMISS.equals(action)) {
             dismissAndStop();
-            return START_NOT_STICKY;
+            return;
         }
         if (ACTION_SET_IDLE.equals(action)) {
             if (overlay != null && overlay.isShowing()) {
                 overlay.setOverlayState(FloatingControlOverlay.OverlayState.IDLE);
+                overlay.setBoostActive(boostManager != null && boostManager.isBoostActive());
             } else {
                 stopSelf();
             }
-            return START_NOT_STICKY;
+            return;
+        }
+        if (ACTION_UPDATE_BOOST_ACTIVE.equals(action)) {
+            if (overlay != null && overlay.isShowing()) {
+                overlay.setBoostActive(boostActiveFromIntent);
+            }
+            return;
         }
         if (!Settings.canDrawOverlays(this)) {
             dismissAndStop();
-            return START_NOT_STICKY;
+            return;
         }
         ensureOverlay();
         if (ACTION_SHOW_RECORDING.equals(action)) {
+            overlay.setBoostActive(boostManager != null && boostManager.isBoostActive());
             overlay.show(FloatingControlOverlay.OverlayState.RECORDING);
         } else if (ACTION_UPDATE_PAUSED.equals(action)) {
-            boolean paused = intent.getBooleanExtra(EXTRA_PAUSED, false);
             if (overlay.isShowing()) {
                 overlay.setOverlayState(paused
                         ? FloatingControlOverlay.OverlayState.PAUSED
                         : FloatingControlOverlay.OverlayState.RECORDING);
             }
         }
-        return START_NOT_STICKY;
     }
 
     @Override
     public void onDestroy() {
+        if (boostManager != null) {
+            boostManager.removeSessionListener(boostSessionListener);
+        }
         if (overlay != null) {
             overlay.hide();
             overlay = null;
@@ -145,6 +196,18 @@ public class FloatingOverlayService extends Service {
             }
 
             @Override
+            public void onRestoreBoostRequested() {
+                ShizukuBoostManager mgr = boostManager != null
+                        ? boostManager
+                        : ShizukuBoostManager.getInstance(FloatingOverlayService.this);
+                mgr.ensureInitialized();
+                mgr.restoreSessionTweaks((ok, summary) -> Toast.makeText(
+                        getApplicationContext(),
+                        ok ? R.string.toast_boost_restored_from_pop : R.string.toast_boost_restore_failed,
+                        Toast.LENGTH_SHORT).show());
+            }
+
+            @Override
             public void onDismissRequested() {
                 if (ScreenRecordingService.isRecordingActive()) {
                     sendRecorderAction(ScreenRecordingService.ACTION_STOP, true, true);
@@ -152,6 +215,7 @@ public class FloatingOverlayService extends Service {
                 dismissAndStop();
             }
         });
+        overlay.setBoostActive(boostManager != null && boostManager.isBoostActive());
     }
 
     private void sendRecorderAction(
