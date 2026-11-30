@@ -65,10 +65,6 @@
             android:name=".FloatingOverlayService"
             android:exported="false" />
 
-        <receiver
-            android:name=".BoostActionReceiver"
-            android:exported="false" />
-
         <provider
             android:name="rikka.shizuku.ShizukuProvider"
             android:authorities="${applicationId}.shizuku"

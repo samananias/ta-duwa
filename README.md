@@ -1,4 +1,4 @@
-# TaDuwa (`ph.taduwa.app` — v1.0.0)
+# TaDuwa (`ph.taduwa.app` — v1.0.1)
 
 **Duwa ta. Play smart.** — *Check your phone, record cleanly, and optionally tune your session with non-root Shizuku controls.*
 
@@ -17,7 +17,7 @@ To avoid any confusion about how TaDuwa works:
 
 ---
 
-## Key Features (`v1.0.0`)
+## Key Features (`v1.0.1`)
 
 ### 1. Play Hub & Device Check
 - **Play Hub:** Use **+ Add** to choose games from installed launcher apps, then select a game to **Record & Play** or **Play only**. Each game remembers its recording, audio, and Boost settings. Existing Mobile Legends preferences migrate automatically, and screen-only recording is available when the selected game is unavailable.
@@ -48,7 +48,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 - **Session & Network Controls:**
   - **Quiet heavy background apps & Keep Alive:** skips the target game, protected packages, and companion apps you choose when stopping apps from the curated list.
   - **Priority Do Not Disturb on boost** and **Auto-apply when tapping Play in Play Hub** are available per game. Auto-apply requires an opt-in and a profile other than Off.
-  - **Restore Tweaks:** the Game Boost screen, Pop Icon, and active notification all set the active game's saved profile to **Off** and restore its pre-boost settings. Automatic restore keeps the saved profile. An incomplete restore keeps a **Restore pending** notification with a retry action until restoration succeeds. TaDuwa retries while it is running and Shizuku is available. If Android stops TaDuwa, reopening it resumes monitoring and recovery.
+  - **Restore Tweaks:** use the Game Boost screen or Floating Pop Icon to set the active game's saved profile to **Off** and restore its pre-boost settings. Automatic restore keeps the saved profile. There is no routine Boost notification. If cleanup is incomplete, tap the **Restore pending** warning to open Game Boost and retry. TaDuwa also retries while it is running and Shizuku is available. If Android stops TaDuwa, reopening it resumes monitoring and recovery.
   - **Auto-restore:** applies after about 60 seconds outside the game's foreground following a detected launch. Recovery restores the prior Game Mode, scan flags, Data Saver, DND and Private DNS settings touched by the session, plus removes only the exemptions TaDuwa added.
   - **Network stability:** turns off background Wi-Fi/BLE scanning and enables Data Saver with exemptions for the selected game and installed Keep Alive apps.
   - **Private DNS (optional):** choose `System`, `1.1.1.1` (`one.one.one.one`), or `Google` (`dns.google`).
@@ -61,7 +61,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 | Component | Details |
 | :--- | :--- |
 | **Application ID** | `ph.taduwa.app` |
-| **Version** | `1.0.0` (`versionCode 8`) |
+| **Version** | `1.0.1` (`versionCode 9`) |
 | **Android SDK** | `minSdk 29` (Android 10+), `compileSdk 36`, `targetSdk 36` |
 | **Language & UI** | Java 17 + Android Framework XML Views (`android.useAndroidX=true`) |
 | **Build Tools** | Gradle `9.3.1`, Android Gradle Plugin `8.12.0` |
@@ -75,7 +75,7 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 
 - **`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`:** Connectivity state, optional TCP/jitter checks, and keeping `WIFI_MODE_FULL_LOW_LATENCY` / recording wakes active safely.
 - **`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`, `RECORD_AUDIO`:** Required for foreground screen capture and optional game/mic audio capture.
-- **`POST_NOTIFICATIONS`:** Recording and Boost notifications with recording controls and Quick Restore.
+- **`POST_NOTIFICATIONS`:** Recording notifications with controls, and warnings when Boost cleanup is pending.
 - **`SYSTEM_ALERT_WINDOW`:** Optional permission for the Floating Pop Icon overlay.
 - **`<queries>`:** Visibility for launcher activities, the default Mobile Legends game, and Shizuku.
 
@@ -112,8 +112,8 @@ Select **Mobile Legends: Bang Bang** in Play Hub. You don't need to add or insta
 
 1. **Play Hub and recording:** Change a recording or audio preference, leave and reopen TaDuwa, and confirm the Mobile Legends preset kept your choice. Use **Play only** to launch without starting a recording. Then try **Record & Play** with the Floating Pop Icon enabled and allow Android's screen-capture prompt. Pause, resume, and stop a short recording from the icon, then play the saved clip from `Movies/TaDuwa`.
 2. **Keep Alive and live verification:** With Shizuku connected, open **Game Boost** for Mobile Legends. Note your original Data Saver setting. With **Network stability** on, pick an installed companion app in **Keep Alive Apps** if you have one, then tap **Apply Boost Now**. Use **Verify Active Boost** to check the active settings and Data Saver exemptions. Keep Alive tells TaDuwa not to stop selected apps and gives them a Data Saver exemption during Network Stability; it doesn't prevent Android itself from closing them.
-3. **Quick Restore:** While boost is active, open the Floating Pop Icon during a recording and tap **Restore**. On a separate boosted run, try **Restore Tweaks** in the Game Boost notification (allow notifications if needed). Either action should end the boost and return the settings it changed to their pre-boost values. If a shortcut isn't available, use **Restore Tweaks** in Game Boost.
-4. **Auto-restore:** Turn on **Auto-restore after match** and **Auto-apply when tapping Play in Play Hub**, then launch Mobile Legends from TaDuwa. Briefly switch out and return before a minute is up; boost should stay active. Leave the game in the background for about a minute, then check that the boost notification cleared and Data Saver is back to its original setting. This uses foreground detection, not the end-of-match screen. If restore is pending, reconnect Shizuku and reopen TaDuwa.
+3. **Quick Restore:** Confirm no routine Boost notification appears during a boosted run. Try **Restore** from the Floating Pop Icon during a recording, then try **Restore Tweaks** in Game Boost on a separate run. Both should end the boost and return the settings it changed to their pre-boost values.
+4. **Auto-restore:** Turn on **Auto-restore after match** and **Auto-apply when tapping Play in Play Hub**, then launch Mobile Legends from TaDuwa. Briefly switch out and return before a minute is up; boost should stay active. Leave the game in the background for about a minute, then check that Game Boost shows no active session and Data Saver is back to its original setting. This uses foreground detection, not the end-of-match screen. If restore is pending, reconnect Shizuku and reopen TaDuwa.
 
 ### ADB helper
 

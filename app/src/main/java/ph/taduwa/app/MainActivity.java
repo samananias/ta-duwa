@@ -317,7 +317,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnPauseResumeMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_TOGGLE_PAUSE));
         btnScreenshotMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_SCREENSHOT));
 
-        btnLaunchMlbb.setOnClickListener(v -> launchGameWithFeedback(selectedGame.packageName));
+        btnLaunchMlbb.setOnClickListener(v -> launchGameWithFeedback(selectedGame.packageName, R.string.btn_launch_mlbb));
         btnRecordAndLaunch.setOnClickListener(v -> {
             if (ScreenRecordingService.isRecordingActive()) {
                 stopRecordingService();
@@ -788,7 +788,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         if (launchPackage != null) {
             codecChecker = null;
             resolvedProfile = null;
-            launchGameWithFeedback(launchPackage);
+            launchGameWithFeedback(launchPackage, R.string.btn_record_and_launch);
         }
     }
 
@@ -811,7 +811,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         }
     }
 
-    private void launchGameWithFeedback(String packageName) {
+    private void launchGameWithFeedback(String packageName, int source) {
         if (launchInProgress) {
             return;
         }
@@ -821,7 +821,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         }
         launchInProgress = true;
         syncRecordingButtons();
-        boostManager.applyPreLaunchBoostIfEnabled(packageName, () -> {
+        boostManager.applyPreLaunchBoostIfEnabled(packageName, getString(source), () -> {
             launchInProgress = false;
             if (isFinishing() || isDestroyed()) {
                 return;

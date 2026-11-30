@@ -299,6 +299,25 @@ public class GameBoostCommandsTest {
     }
 
     @Test
+    public void renderScaleReadback_distinguishesNumericMatchMismatchAndUnknown() {
+        assertTrue(scaleVerification("0.750").verifiedOk);
+        assertTrue(scaleVerification("0.750").formattedReport.contains("performance / 0.750"));
+        assertFalse(scaleVerification("0.85").verifiedOk);
+        assertTrue(scaleVerification("0.85").formattedReport.contains("configuration mismatch"));
+        assertFalse(scaleVerification("unsupported").verifiedOk);
+        assertTrue(scaleVerification("unsupported").formattedReport.contains("unrecognized readback"));
+    }
+
+    private static GameBoostCommands.BoostVerificationReport scaleVerification(String scale) {
+        return GameBoostCommands.buildBoostVerificationReport(
+                GameBoostCommands.BoostProfile.MAX_COOLING_75, 34, true,
+                "com.example.game current mode: performance, available game modes: [standard,performance]",
+                "[Game Mode:2,Scaling:" + scale + ",Use Angle:false,Fps:0]", false, false, "", false,
+                "", "", "", null, Collections.emptyList(), GameBoostCommands.DnsPreset.DEFAULT,
+                "", "", false, 0, 0);
+    }
+
+    @Test
     public void parseUidForegroundState_classifiesTopNonTopAndErrors() {
         assertEquals(
                 BoostAutoRestoreTracker.TargetPresence.FOREGROUND,

@@ -53,6 +53,8 @@ public class GameBoostActivity extends Activity
     private Button btnReadTelemetry;
     private Button btnRunNetTest;
     private TextView tvBoostLog;
+    private TextView tvLastBoostLaunch;
+    private String commandTargetPackage;
     private TextView tvBoostTargetGame;
     private Button btnSwitchBoostGame;
     private Button btnVerifyBoost;
@@ -111,6 +113,7 @@ public class GameBoostActivity extends Activity
         boostManager.addSessionListener(this);
         boostManager.evaluateAutoRestoreNow();
         onShizukuStateChanged(boostManager.refreshState());
+        updateLastBoostLaunch();
     }
 
     @Override
@@ -153,6 +156,7 @@ public class GameBoostActivity extends Activity
         btnReadTelemetry = findViewById(R.id.btnReadTelemetry);
         btnRunNetTest = findViewById(R.id.btnRunNetTest);
         tvBoostLog = findViewById(R.id.tvBoostLog);
+        tvLastBoostLaunch = findViewById(R.id.tvLastBoostLaunch);
         tvBoostTargetGame = findViewById(R.id.tvBoostTargetGame);
         btnSwitchBoostGame = findViewById(R.id.btnSwitchBoostGame);
         btnVerifyBoost = findViewById(R.id.btnVerifyBoost);
@@ -203,7 +207,7 @@ public class GameBoostActivity extends Activity
         btnResetBoost.setOnClickListener(v -> runCommand(
                 () -> boostManager.restoreSessionTweaks(this::onCommandComplete)));
         btnVerifyBoost.setOnClickListener(v -> runCommand(
-                () -> boostManager.verifyCurrentBoost(this::onCommandComplete)));
+                () -> boostManager.verifyCurrentBoost(targetGame.packageName, this::onCommandComplete)));
         btnCompileMlbb.setOnClickListener(v -> runCommand(
                 () -> boostManager.compileGameForSpeed(targetGame.packageName, this::onCommandComplete)));
         btnReadTelemetry.setOnClickListener(v -> runCommand(
@@ -248,6 +252,8 @@ public class GameBoostActivity extends Activity
 
     private void selectTargetGame(String targetPackage) {
         targetGame = gameHub.getPreset(targetPackage);
+        tvBoostLog.setText(R.string.boost_log_idle);
+        updateLastBoostLaunch();
         selectedProfile = targetGame.boostProfile;
         selectedDns = targetGame.dnsPreset;
         quietBg = targetGame.quietBg;
@@ -274,7 +280,6 @@ public class GameBoostActivity extends Activity
                 .setTitle(R.string.boost_switch_game)
                 .setSingleChoiceItems(names, selected, (dialog, index) -> {
                     selectTargetGame(games.get(index).packageName);
-                    tvBoostLog.setText(R.string.boost_log_idle);
                     dialog.dismiss();
                 })
                 .setNegativeButton(android.R.string.cancel, null)
@@ -405,6 +410,7 @@ public class GameBoostActivity extends Activity
             return;
         }
         commandRunning = true;
+        commandTargetPackage = targetGame.packageName;
         tvBoostLog.setText(R.string.boost_net_test_running);
         syncActionAvailability();
 
@@ -501,9 +507,16 @@ public class GameBoostActivity extends Activity
             return;
         }
         commandRunning = true;
+        commandTargetPackage = targetGame.packageName;
         tvBoostLog.setText(R.string.boost_log_running);
         syncActionAvailability();
         action.run();
+    }
+
+    private void updateLastBoostLaunch() {
+        String report = boostManager.getLastLaunchReport(targetGame.packageName);
+        tvLastBoostLaunch.setVisibility(report == null ? View.GONE : View.VISIBLE);
+        tvLastBoostLaunch.setText(report);
     }
 
     private void onCommandComplete(boolean ignoredOk, String summary) {
@@ -511,7 +524,7 @@ public class GameBoostActivity extends Activity
             return;
         }
         commandRunning = false;
-        tvBoostLog.setText(summary);
+        if (targetGame.packageName.equals(commandTargetPackage)) tvBoostLog.setText(summary);
         syncActionAvailability();
     }
 
@@ -525,7 +538,8 @@ public class GameBoostActivity extends Activity
         setActionEnabled(btnBoostPerf, !commandRunning);
         setActionEnabled(btnBoostGpu85, !commandRunning);
         setActionEnabled(btnBoostGpu75, !commandRunning);
-        setActionEnabled(btnVerifyBoost, ready && active && !boostManager.isRestorePending());
+        setActionEnabled(btnVerifyBoost, ready && active && targetGame.packageName.equals(boostManager.getBoostedPackage())
+                && !boostManager.isRestorePending());
         setActionEnabled(btnCompileMlbb, targetReady);
         setActionEnabled(btnReadTelemetry, targetReady);
         setActionEnabled(btnSwitchBoostGame, !commandRunning && gameHub.getHubGames().size() > 1);

@@ -609,6 +609,17 @@
                 android:textStyle="bold" />
 
             <TextView
+                android:id="@+id/tvLastBoostLaunch"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_mode_unselected"
+                android:padding="10dp"
+                android:textColor="@color/fiesta_ink"
+                android:textIsSelectable="true"
+                android:visibility="gone" />
+
+            <TextView
                 android:id="@+id/tvBoostLog"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
@@ -617,6 +628,7 @@
                 android:fontFamily="monospace"
                 android:padding="10dp"
                 android:text="@string/boost_log_idle"
+                android:textIsSelectable="true"
                 android:textColor="@color/fiesta_ink"
                 android:textSize="12sp" />
         </LinearLayout>

@@ -1,5 +1,6 @@
 package ph.taduwa.app;
 
+import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collection;
@@ -11,6 +12,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.BooleanSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -273,20 +275,8 @@ public final class GameBoostCommands {
         }
         String pkg = targetPkg.trim();
         BoostProfile resolved = profile != null ? profile : BoostProfile.OFF;
-        String scale;
-        switch (resolved) {
-            case PERFORMANCE:
-                scale = "1.0";
-                break;
-            case SMOOTH_GPU_85:
-                scale = "0.85";
-                break;
-            case MAX_COOLING_75:
-                scale = "0.75";
-                break;
-            default:
-                return Collections.emptyList();
-        }
+        String scale = requestedRenderScale(resolved);
+        if (scale.isEmpty()) return Collections.emptyList();
         return Arrays.asList(
                 new String[] { "device_config", "put", "game_overlay", pkg, "mode=2,downscaleFactor=" + scale },
                 new String[] { "cmd", "game", "mode", "performance", pkg });
@@ -454,6 +444,19 @@ public final class GameBoostCommands {
         return new CommandResult(ok ? 0 : 1, log.toString().trim());
     }
 
+    static <E extends Exception> CommandResult finishRestore(List<String[]> commands,
+            CommandExecutor<E> executor, BooleanSupplier clearSession) throws E {
+        CommandResult result = runRestoreCommands(commands, executor);
+        if (!result.isSuccess()) {
+            return new CommandResult(1, "Restore incomplete. TaDuwa will retry.\n" + result.output);
+        }
+        if (!clearSession.getAsBoolean()) {
+            return new CommandResult(1, "Could not clear the saved Boost session. TaDuwa will retry.\n"
+                    + result.output);
+        }
+        return new CommandResult(0, "Restored pre-boost device settings.\n" + result.output);
+    }
+
     public static List<String[]> buildDnsCommands(DnsPreset preset) {
         DnsPreset resolved = preset != null ? preset : DnsPreset.DEFAULT;
         List<String[]> cmds = new ArrayList<>();
@@ -601,30 +604,29 @@ public final class GameBoostCommands {
             lines.append("[WARN] Game Mode: Android 12+ required (other tweaks still apply)\n");
         } else if (!gameModeAppliedOk) {
             failed++;
-            lines.append("[FAIL] Game Mode: profile was not applied\n");
+            lines.append("[FAIL] Game Mode: profile was skipped or did not apply\n");
         } else {
             Matcher scaling = PERFORMANCE_SCALING_PATTERN.matcher(configsOutput == null ? "" : configsOutput);
-            boolean confirmed;
-            if (resolvedProfile == BoostProfile.PERFORMANCE) {
-                confirmed = "performance".equals(parseCurrentGameMode(modesOutput))
-                        && scaling.find() && "1.0".equals(scaling.group(1));
-            } else {
-                String scaleToken = resolvedProfile == BoostProfile.SMOOTH_GPU_85 ? "0.85" : "0.75";
-                confirmed = "performance".equals(parseCurrentGameMode(modesOutput))
-                        && scaling.find() && scaleToken.equals(scaling.group(1));
-            }
+            String expectedScale = requestedRenderScale(resolvedProfile);
+            String mode = parseCurrentGameMode(modesOutput);
+            String reportedScale = scaling.find() ? scaling.group(1) : "";
+            boolean known = !mode.isEmpty() && reportedScale.matches("[0-9]+(?:\\.[0-9]+)?");
+            boolean confirmed = known && "performance".equals(mode)
+                    && new BigDecimal(expectedScale).compareTo(new BigDecimal(reportedScale)) == 0;
             if (confirmed) {
                 passed++;
                 lines.append("[OK] Game Mode: ").append(resolvedProfile.name());
             } else {
                 warnings++;
                 lines.append("[WARN] Game Mode: current ").append(resolvedProfile.name())
-                        .append(" settings could not be confirmed");
+                        .append(known ? " configuration mismatch" : " settings could not be confirmed (missing or unrecognized readback)");
             }
-            if (targetProcessRunning
-                    && (resolvedProfile == BoostProfile.SMOOTH_GPU_85
-                    || resolvedProfile == BoostProfile.MAX_COOLING_75)) {
-                lines.append(" — game already running; restart game for render scale");
+            lines.append("; requested: performance / ").append(expectedScale)
+                    .append("; reported: ").append(mode.isEmpty() ? "unknown" : mode)
+                    .append(" / ").append(reportedScale.isEmpty() ? "unknown" : reportedScale);
+            if (resolvedProfile == BoostProfile.SMOOTH_GPU_85 || resolvedProfile == BoostProfile.MAX_COOLING_75) {
+                lines.append(targetProcessRunning ? " — game is in the foreground; restart for render scale"
+                        : " — if the game was already running, restart it for render scale");
             }
             lines.append('\n');
         }
@@ -717,6 +719,15 @@ public final class GameBoostCommands {
                 warnings,
                 failed,
                 header + "\n" + lines.toString().trim());
+    }
+
+    static String requestedRenderScale(BoostProfile profile) {
+        switch (profile) {
+            case PERFORMANCE: return "1.0";
+            case SMOOTH_GPU_85: return "0.85";
+            case MAX_COOLING_75: return "0.75";
+            default: return "";
+        }
     }
 
     public static Map<String, String> parsePackageUids(
