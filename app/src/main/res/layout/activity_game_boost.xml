@@ -590,24 +590,6 @@
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
-            <Button
-                android:id="@+id/btnRunNetTest"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_mode_unselected"
-                android:minHeight="48dp"
-                android:paddingStart="10dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="6dp"
-                android:stateListAnimator="@null"
-                android:text="@string/boost_btn_net_test"
-                android:textAllCaps="false"
-                android:textColor="@color/fiesta_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
             <TextView
                 android:id="@+id/tvLastBoostLaunch"
                 android:layout_width="match_parent"

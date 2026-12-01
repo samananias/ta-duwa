@@ -228,9 +228,6 @@ public final class DeviceReadinessDiagnostics {
         if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
             return "Mobile data" + suffix;
         }
-        if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-            return "Ethernet" + suffix;
-        }
         return "Connected" + suffix;
     }
 

@@ -42,11 +42,6 @@
     <string name="btn_dnd_settings">Focus / DND</string>
     <string name="ready_loading">Checking…</string>
 
-    <!-- Connection check -->
-    <string name="connection_disclaimer">3-connection public TCP handshake check (1.1.1.1:443) — NOT Mobile Legends in-game ping.</string>
-    <string name="connection_idle">Tap Run TCP Check to measure basic TCP handshake latency.</string>
-    <string name="connection_running">Testing TCP handshake (3 attempts)…</string>
-    <string name="btn_check_connection">Run TCP Check</string>
 
     <!-- Section 03: Recording setup drawer -->
     <string name="section_recording_title">Recording setup</string>
@@ -176,8 +171,6 @@
     <string name="boost_section_tools">Maintenance &amp; live telemetry</string>
     <string name="boost_btn_compile">Pre-Compile Game (After Updates)</string>
     <string name="boost_btn_telemetry">Read Live Heat &amp; Game Frame Stats</string>
-    <string name="boost_btn_net_test">Run Network Stability &amp; Jitter Test</string>
-    <string name="boost_net_test_running">Testing Wi-Fi radio &amp; 12-probe jitter (~3s)…</string>
     <string name="boost_log_idle">Tap Run Device Capability Check or Apply Boost Now to see live Shizuku output.</string>
     <string name="boost_log_running">Running via Shizuku…</string>
     <string name="fiesta_pop_cd_close">Close floating control</string>

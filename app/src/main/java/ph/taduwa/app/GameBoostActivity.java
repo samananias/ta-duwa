@@ -25,7 +25,6 @@ public class GameBoostActivity extends Activity
     public static final String EXTRA_GAME_PACKAGE = "ph.taduwa.app.extra.GAME_PACKAGE";
 
     private ShizukuBoostManager boostManager;
-    private NetworkLatencyChecker latencyChecker;
     private GameHubStore gameHub;
     private GamePreset targetGame;
 
@@ -51,7 +50,6 @@ public class GameBoostActivity extends Activity
     private Button btnResetBoost;
     private Button btnCompileMlbb;
     private Button btnReadTelemetry;
-    private Button btnRunNetTest;
     private TextView tvBoostLog;
     private TextView tvLastBoostLaunch;
     private String commandTargetPackage;
@@ -80,7 +78,6 @@ public class GameBoostActivity extends Activity
 
         boostManager = ShizukuBoostManager.getInstance(this);
         boostManager.ensureInitialized();
-        latencyChecker = new NetworkLatencyChecker();
         gameHub = GameHubStore.getInstance(this);
 
         autoRestore = boostManager.isAutoRestoreEnabled();
@@ -123,14 +120,6 @@ public class GameBoostActivity extends Activity
         super.onPause();
     }
 
-    @Override
-    protected void onDestroy() {
-        if (latencyChecker != null) {
-            latencyChecker.shutdown();
-        }
-        super.onDestroy();
-    }
-
     private void bindViews() {
         tvBoostStatusPill = findViewById(R.id.tvBoostStatusPill);
         tvShizukuDetail = findViewById(R.id.tvShizukuDetail);
@@ -154,7 +143,6 @@ public class GameBoostActivity extends Activity
         btnResetBoost = findViewById(R.id.btnResetBoost);
         btnCompileMlbb = findViewById(R.id.btnCompileMlbb);
         btnReadTelemetry = findViewById(R.id.btnReadTelemetry);
-        btnRunNetTest = findViewById(R.id.btnRunNetTest);
         tvBoostLog = findViewById(R.id.tvBoostLog);
         tvLastBoostLaunch = findViewById(R.id.tvLastBoostLaunch);
         tvBoostTargetGame = findViewById(R.id.tvBoostTargetGame);
@@ -212,7 +200,6 @@ public class GameBoostActivity extends Activity
                 () -> boostManager.compileGameForSpeed(targetGame.packageName, this::onCommandComplete)));
         btnReadTelemetry.setOnClickListener(v -> runCommand(
                 () -> boostManager.readLiveTelemetry(targetGame.packageName, this::onCommandComplete)));
-        btnRunNetTest.setOnClickListener(v -> runNetworkStabilityTest());
     }
 
     private void handleShizukuPrimaryAction() {
@@ -405,26 +392,6 @@ public class GameBoostActivity extends Activity
         MainActivity.styleSelectableButton(btnToggleAutoRestore, autoRestore);
     }
 
-    private void runNetworkStabilityTest() {
-        if (commandRunning) {
-            return;
-        }
-        commandRunning = true;
-        commandTargetPackage = targetGame.packageName;
-        tvBoostLog.setText(R.string.boost_net_test_running);
-        syncActionAvailability();
-
-        if (latestState == ShizukuBoostManager.ShizukuState.READY) {
-            boostManager.readNetworkDiagnostics((ignoredOk, radioSummary) ->
-                    latencyChecker.runStabilityTest(result ->
-                            onCommandComplete(true, radioSummary + "\n\n" + result.formatDisplayText())));
-        } else {
-            latencyChecker.runStabilityTest(result ->
-                    onCommandComplete(true,
-                            "Shizuku radio inspection not connected.\n\n" + result.formatDisplayText()));
-        }
-    }
-
     @Override
     public void onBoostSessionChanged(boolean boostActive, boolean autoRestoreEnabled) {
         if (isFinishing() || isDestroyed()) {
@@ -543,7 +510,6 @@ public class GameBoostActivity extends Activity
         setActionEnabled(btnCompileMlbb, targetReady);
         setActionEnabled(btnReadTelemetry, targetReady);
         setActionEnabled(btnSwitchBoostGame, !commandRunning && gameHub.getHubGames().size() > 1);
-        btnRunNetTest.setEnabled(!commandRunning);
         btnShizukuAction.setEnabled(!commandRunning);
     }
 

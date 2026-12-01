@@ -15,6 +15,7 @@ import android.media.projection.MediaProjection;
 import android.os.Bundle;
 import android.os.Process;
 import android.os.SystemClock;
+import android.util.Log;
 import android.view.Surface;
 
 import java.io.FileDescriptor;
@@ -29,10 +30,17 @@ import java.nio.ByteBuffer;
  */
 public final class InternalGameAudioRecorder {
 
+    private static final String TAG = "TaDuwaRecorder";
     private static final int DEFAULT_SAMPLE_RATE_HZ = 48000;
     private static final int AUDIO_CHANNELS = 2;
+    private static final int PCM_FRAME_BYTES = AUDIO_CHANNELS * 2;
     private static final int AUDIO_BITRATE_BPS = 128_000;
     private static final int DRAIN_TIMEOUT_US = 50_000;
+    private static final int AUDIO_CODEC_WAIT_US = 10_000;
+    private static final int MAX_AUDIO_READ_MISSES = 5;
+    private static final long AUDIO_INPUT_STALL_MS = 250L;
+    private static final long AUDIO_EOS_WAIT_MS = 800L;
+    private static final long VIDEO_STOP_WAIT_MS = 1500L;
     private static final long RESUME_KEYFRAME_WAIT_MS = 2_500L;
     private static final String KEY_MAX_FPS_TO_ENCODER = "max-fps-to-encoder";
 
@@ -70,6 +78,62 @@ public final class InternalGameAudioRecorder {
         }
     }
 
+    /** One reusable read buffer: do not read again until its samples have been queued. */
+    static final class PendingPcm {
+        final byte[] bytes = new byte[8192];
+        private final int sampleRateHz;
+        private int length;
+        private int offset;
+        private long firstFrameUs;
+        private long nextFrameUs;
+
+        PendingPcm(int sampleRateHz) {
+            this.sampleRateHz = sampleRateHz;
+        }
+
+        void begin(int byteCount, long readEndUs) {
+            length = byteCount - byteCount % PCM_FRAME_BYTES;
+            offset = 0;
+            firstFrameUs = Math.max(nextFrameUs, readEndUs - durationUs(length));
+        }
+
+        boolean hasData() {
+            return offset < length;
+        }
+
+        long presentationTimeUs() {
+            return firstFrameUs + durationUs(offset);
+        }
+
+        int copyChunk(ByteBuffer target) {
+            target.clear();
+            int count = Math.min(length - offset, target.remaining());
+            count -= count % PCM_FRAME_BYTES;
+            if (count == 0) {
+                throw new IllegalStateException("AAC encoder input cannot hold a PCM frame");
+            }
+            target.put(bytes, offset, count);
+            return count;
+        }
+
+        void consume(int count) {
+            offset += count;
+            nextFrameUs = presentationTimeUs();
+        }
+
+        void discard() {
+            offset = length;
+        }
+
+        long endOfStreamTimeUs() {
+            return nextFrameUs;
+        }
+
+        private long durationUs(int byteCount) {
+            return (byteCount / PCM_FRAME_BYTES) * 1_000_000L / sampleRateHz;
+        }
+    }
+
     private final Object muxerLock = new Object();
     private MediaCodec videoEncoder;
     private MediaCodec audioEncoder;
@@ -81,15 +145,17 @@ public final class InternalGameAudioRecorder {
     private MediaFormat pendingAudioFormat;
     private int videoTrackIndex = -1;
     private int audioTrackIndex = -1;
-    private boolean muxerStarted = false;
+    private volatile boolean muxerStarted = false;
     private boolean audioTrackDisabled = false;
     private PausePtsAdjuster videoPtsAdjuster;
     private PausePtsAdjuster audioPtsAdjuster;
+    private int sampleRateHz;
     private volatile long videoFramesWritten = 0L;
     private volatile boolean running = false;
     private volatile boolean paused = false;
     private volatile boolean awaitingResumeKeyframe = false;
     private volatile long resumeRequestedAtMs = 0L;
+    private volatile long videoStopDeadlineMs = Long.MAX_VALUE;
 
     private Thread videoDrainThread;
     private Thread audioPumpThread;
@@ -127,9 +193,10 @@ public final class InternalGameAudioRecorder {
             int avcLevel) throws IOException {
         videoEncoder = configureVideoEncoder(
                 preferredCodecName, width, height, fps, bitrateBps, preferBaseline, avcLevel);
+        Log.i(TAG, "Game-audio capture video encoder: " + videoEncoder.getName());
         inputSurface = videoEncoder.createInputSurface();
 
-        int sampleRateHz = resolveNativeSampleRate(context);
+        sampleRateHz = resolveNativeSampleRate(context);
         long videoStepUs = Math.max(16_666L, 1_000_000L / Math.max(1, fps));
         long audioStepUs = Math.round((1_000_000.0 * 1024.0) / sampleRateHz);
         videoPtsAdjuster = new PausePtsAdjuster(videoStepUs);
@@ -230,8 +297,7 @@ public final class InternalGameAudioRecorder {
     }
 
     public boolean stopAndRelease() {
-        paused = false;
-        awaitingResumeKeyframe = false;
+        videoStopDeadlineMs = SystemClock.elapsedRealtime() + VIDEO_STOP_WAIT_MS;
         running = false;
         if (videoEncoder != null) {
             try {
@@ -244,11 +310,6 @@ public final class InternalGameAudioRecorder {
                 audioRecord.stop();
             } catch (RuntimeException ignored) {
             }
-        }
-        synchronized (muxerLock) {
-            audioTrackDisabled = true;
-            tryStartMuxerLocked();
-            muxerLock.notifyAll();
         }
         joinQuietly(videoDrainThread, 2000L);
         joinQuietly(audioPumpThread, 1500L);
@@ -409,7 +470,7 @@ public final class InternalGameAudioRecorder {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long formatReceivedAtMs = 0L;
-        while (true) {
+        while (SystemClock.elapsedRealtime() < videoStopDeadlineMs) {
             int outIndex;
             try {
                 outIndex = videoEncoder.dequeueOutputBuffer(info, DRAIN_TIMEOUT_US);
@@ -420,14 +481,11 @@ public final class InternalGameAudioRecorder {
             if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
                 if (formatReceivedAtMs > 0L
                         && !muxerStarted
-                        && (System.currentTimeMillis() - formatReceivedAtMs) > 800L) {
+                        && (SystemClock.elapsedRealtime() - formatReceivedAtMs) > 800L) {
                     synchronized (muxerLock) {
                         audioTrackDisabled = true;
                         tryStartMuxerLocked();
                     }
-                }
-                if (!running && formatReceivedAtMs == 0L) {
-                    break;
                 }
                 continue;
             }
@@ -435,7 +493,7 @@ public final class InternalGameAudioRecorder {
             if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 synchronized (muxerLock) {
                     pendingVideoFormat = videoEncoder.getOutputFormat();
-                    formatReceivedAtMs = System.currentTimeMillis();
+                    formatReceivedAtMs = SystemClock.elapsedRealtime();
                     tryStartMuxerLocked();
                 }
                 continue;
@@ -480,8 +538,8 @@ public final class InternalGameAudioRecorder {
         if (muxerStarted || pendingVideoFormat == null) {
             return;
         }
-        long deadline = (formatReceivedAtMs > 0L ? formatReceivedAtMs : System.currentTimeMillis()) + 800L;
-        while (!muxerStarted && running && System.currentTimeMillis() < deadline) {
+        long deadline = (formatReceivedAtMs > 0L ? formatReceivedAtMs : SystemClock.elapsedRealtime()) + 800L;
+        while (!muxerStarted && !audioTrackDisabled && SystemClock.elapsedRealtime() < deadline) {
             try {
                 muxerLock.wait(100L);
             } catch (InterruptedException ignored) {
@@ -498,61 +556,108 @@ public final class InternalGameAudioRecorder {
 
     private void pumpAudioLoop() {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
-        byte[] pcmScratch = new byte[8192];
+        PendingPcm pcm = new PendingPcm(sampleRateHz);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
-        boolean eosQueued = false;
-
-        while (!eosQueued) {
-            if (running) {
-                int read = audioRecord.read(pcmScratch, 0, pcmScratch.length);
-                if (read > 0 && !paused && !awaitingResumeKeyframe) {
-                    queueAudioInput(pcmScratch, read, false);
+        int readMisses = 0;
+        long lastInputProgressMs = 0L;
+        try {
+            while (running) {
+                if (!pcm.hasData()) {
+                    boolean discardRead = paused || awaitingResumeKeyframe;
+                    int read = audioRecord.read(pcm.bytes, 0, pcm.bytes.length);
+                    long readEndUs = System.nanoTime() / 1000L;
+                    if (read <= 0) {
+                        if (!running) {
+                            break;
+                        }
+                        if (++readMisses >= MAX_AUDIO_READ_MISSES) {
+                            throw new IllegalStateException("AudioRecord repeatedly returned " + read);
+                        }
+                        SystemClock.sleep(10L);
+                    } else {
+                        readMisses = 0;
+                        if (!discardRead && !paused && !awaitingResumeKeyframe) {
+                            pcm.begin(read, readEndUs);
+                            lastInputProgressMs = SystemClock.elapsedRealtime();
+                        }
+                    }
                 }
-            } else {
-                queueAudioInput(pcmScratch, 0, true);
-                eosQueued = true;
+                if (paused || awaitingResumeKeyframe) {
+                    pcm.discard();
+                } else if (pcm.hasData()) {
+                    if (queuePcm(pcm)) {
+                        lastInputProgressMs = SystemClock.elapsedRealtime();
+                    } else if (running && SystemClock.elapsedRealtime() - lastInputProgressMs
+                            >= AUDIO_INPUT_STALL_MS) {
+                        throw new IllegalStateException("AAC encoder input stalled");
+                    }
+                }
+                drainAudioAvailable(info, 0L, Long.MAX_VALUE);
             }
-            drainAudioAvailable(info);
-        }
-
-        long drainDeadline = System.currentTimeMillis() + 800L;
-        while (System.currentTimeMillis() < drainDeadline) {
-            if (!drainAudioAvailable(info)) {
-                break;
+            finishAudio(pcm, info);
+        } catch (RuntimeException ex) {
+            Log.w(TAG, "Game-audio capture stopped; video can continue", ex);
+            if (running) {
+                try {
+                    audioRecord.stop();
+                } catch (RuntimeException ignored) {
+                    // Stop may already be in progress.
+                }
+            }
+            synchronized (muxerLock) {
+                if (!muxerStarted) {
+                    audioTrackDisabled = true;
+                    muxerLock.notifyAll();
+                }
             }
         }
     }
 
-    private void queueAudioInput(byte[] data, int length, boolean eos) {
-        try {
-            int inIndex = audioEncoder.dequeueInputBuffer(DRAIN_TIMEOUT_US);
-            if (inIndex < 0) {
+    private void finishAudio(PendingPcm pcm, MediaCodec.BufferInfo info) {
+        long deadline = SystemClock.elapsedRealtime() + AUDIO_EOS_WAIT_MS;
+        boolean eosQueued = false;
+        while (SystemClock.elapsedRealtime() < deadline) {
+            if (!eosQueued) {
+                if (!paused && !awaitingResumeKeyframe && pcm.hasData()) {
+                    queuePcm(pcm);
+                } else {
+                    int inIndex = audioEncoder.dequeueInputBuffer(AUDIO_CODEC_WAIT_US);
+                    if (inIndex >= 0) {
+                        audioEncoder.queueInputBuffer(inIndex, 0, 0, pcm.endOfStreamTimeUs(),
+                                MediaCodec.BUFFER_FLAG_END_OF_STREAM);
+                        eosQueued = true;
+                    }
+                }
+            }
+            if (drainAudioAvailable(info, eosQueued ? AUDIO_CODEC_WAIT_US : 0L, deadline)) {
                 return;
             }
-            ByteBuffer inBuf = audioEncoder.getInputBuffer(inIndex);
-            if (inBuf != null) {
-                inBuf.clear();
-                if (length > 0) {
-                    inBuf.put(data, 0, Math.min(length, inBuf.remaining()));
-                }
-            }
-            long ptsUs = System.nanoTime() / 1000L;
-            int flags = eos ? MediaCodec.BUFFER_FLAG_END_OF_STREAM : 0;
-            audioEncoder.queueInputBuffer(inIndex, 0, eos ? 0 : length, ptsUs, flags);
-        } catch (RuntimeException ignored) {
         }
+        Log.w(TAG, "Timed out finalizing AAC stream (EOS queued=" + eosQueued + ")");
     }
 
-    private boolean drainAudioAvailable(MediaCodec.BufferInfo info) {
-        while (true) {
-            int outIndex;
-            try {
-                outIndex = audioEncoder.dequeueOutputBuffer(info, 0L);
-            } catch (RuntimeException ex) {
-                return false;
-            }
+    private boolean queuePcm(PendingPcm pcm) {
+        int inIndex = audioEncoder.dequeueInputBuffer(AUDIO_CODEC_WAIT_US);
+        if (inIndex < 0) {
+            return false;
+        }
+        ByteBuffer target = audioEncoder.getInputBuffer(inIndex);
+        if (target == null) {
+            throw new IllegalStateException("AAC encoder returned no input buffer");
+        }
+        int count = pcm.copyChunk(target);
+        audioEncoder.queueInputBuffer(inIndex, 0, count, pcm.presentationTimeUs(), 0);
+        pcm.consume(count);
+        return true;
+    }
+
+    /** @return true only when the encoder has produced end-of-stream. */
+    private boolean drainAudioAvailable(MediaCodec.BufferInfo info, long timeoutUs, long deadlineMs) {
+        while (SystemClock.elapsedRealtime() < deadlineMs) {
+            int outIndex = audioEncoder.dequeueOutputBuffer(info, timeoutUs);
+            timeoutUs = 0L;
             if (outIndex == MediaCodec.INFO_TRY_AGAIN_LATER) {
-                return true;
+                return false;
             }
             if (outIndex == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED) {
                 synchronized (muxerLock) {
@@ -562,25 +667,30 @@ public final class InternalGameAudioRecorder {
                 continue;
             }
             if (outIndex >= 0) {
-                ByteBuffer buf = audioEncoder.getOutputBuffer(outIndex);
-                if (buf != null
-                        && (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) == 0
-                        && info.size > 0
-                        && !paused
-                        && !awaitingResumeKeyframe) {
-                    synchronized (muxerLock) {
-                        if (muxerStarted && audioTrackIndex >= 0) {
-                            info.presentationTimeUs = audioPtsAdjuster.adjust(info.presentationTimeUs);
-                            buf.position(info.offset);
-                            buf.limit(info.offset + info.size);
-                            mediaMuxer.writeSampleData(audioTrackIndex, buf, info);
-                        }
-                    }
+                try {
+                    writeAudioOutput(outIndex, info);
+                } finally {
+                    audioEncoder.releaseOutputBuffer(outIndex, false);
                 }
-                audioEncoder.releaseOutputBuffer(outIndex, false);
                 if ((info.flags & MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                    return false;
+                    return true;
                 }
+            }
+        }
+        return false;
+    }
+
+    private void writeAudioOutput(int outIndex, MediaCodec.BufferInfo info) {
+        ByteBuffer buf = audioEncoder.getOutputBuffer(outIndex);
+        if (buf == null || (info.flags & MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0 || info.size <= 0) {
+            return;
+        }
+        synchronized (muxerLock) {
+            if (muxerStarted && audioTrackIndex >= 0 && !paused && !awaitingResumeKeyframe) {
+                info.presentationTimeUs = audioPtsAdjuster.adjust(info.presentationTimeUs);
+                buf.position(info.offset);
+                buf.limit(info.offset + info.size);
+                mediaMuxer.writeSampleData(audioTrackIndex, buf, info);
             }
         }
     }

@@ -53,8 +53,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private TextView tvReadyAdvisory;
     private TextView btnToggleDeviceDetails;
     private LinearLayout layoutDeviceDetailsBody;
-    private TextView tvConnectionResult;
-    private Button btnCheckConnection;
     private TextView btnToggleStudio;
     private LinearLayout layoutStudioBody;
     private TextView btnToggleAudio;
@@ -101,7 +99,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private boolean selectedGameAvailable;
     private SmartRecordingProfileSelector.AndroidAvcEncoderChecker codecChecker;
     private SmartRecordingProfileSelector.RecordingProfile resolvedProfile;
-    private NetworkLatencyChecker latencyChecker;
     private boolean notificationPromptRequested = false;
     private boolean launchInProgress;
     private ShizukuBoostManager boostManager;
@@ -131,7 +128,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         gameHub = GameHubStore.getInstance(this);
         showPopIcon = ScreenRecordingService.loadShowPopIconPref(this);
         codecChecker = new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
-        latencyChecker = new NetworkLatencyChecker();
         boostManager = ShizukuBoostManager.getInstance(this);
         boostManager.ensureInitialized();
 
@@ -185,9 +181,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             boostManager.removeStateListener(shizukuStateListener);
             boostManager.removeSessionListener(boostSessionListener);
         }
-        if (latencyChecker != null) {
-            latencyChecker.shutdown();
-        }
         super.onDestroy();
     }
 
@@ -235,8 +228,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         tvReadyAdvisory = findViewById(R.id.tvReadyAdvisory);
         btnToggleDeviceDetails = findViewById(R.id.btnToggleDeviceDetails);
         layoutDeviceDetailsBody = findViewById(R.id.layoutDeviceDetailsBody);
-        tvConnectionResult = findViewById(R.id.tvConnectionResult);
-        btnCheckConnection = findViewById(R.id.btnCheckConnection);
         btnToggleStudio = findViewById(R.id.btnToggleStudio);
         layoutStudioBody = findViewById(R.id.layoutStudioBody);
         btnToggleAudio = findViewById(R.id.btnToggleAudio);
@@ -278,7 +269,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         findViewById(R.id.btnDndSettings)
                 .setOnClickListener(v -> DeviceReadinessDiagnostics.openDndSettings(this));
 
-        btnCheckConnection.setOnClickListener(v -> runConnectionProbe());
 
         btnToggleDeviceDetails.setOnClickListener(v -> {
             deviceDetailsOpen = !deviceDetailsOpen;
@@ -664,18 +654,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         gd.setStroke(Math.round(2f * getResources().getDisplayMetrics().density), getColor(R.color.fiesta_ink));
         gd.setCornerRadius(6f * getResources().getDisplayMetrics().density);
         return gd;
-    }
-
-    private void runConnectionProbe() {
-        btnCheckConnection.setEnabled(false);
-        tvConnectionResult.setText(R.string.connection_running);
-        latencyChecker.runProbe(result -> {
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            btnCheckConnection.setEnabled(true);
-            tvConnectionResult.setText(result.formatDisplayText());
-        });
     }
 
     private void startRecordingRequest(boolean launchGame) {

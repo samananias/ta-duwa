@@ -1,4 +1,4 @@
-# TaDuwa (`ph.taduwa.app` — v1.0.1)
+# TaDuwa (`ph.taduwa.app` — v1.0.2)
 
 **Duwa ta. Play smart.** — *Check your phone, record cleanly, and optionally tune your session with non-root Shizuku controls.*
 
@@ -12,17 +12,16 @@ To avoid any confusion about how TaDuwa works:
 
 - **Standard Android launching:** Play Hub starts games through their launcher activities.
 - **Shizuku is optional (no root needed):** Play Hub, Device Check, Screen/Audio Recording, and the Floating Pop Icon work out of the box without Shizuku.
-- **Honest network diagnostics:** The `Run TCP Check` (`1.1.1.1:443`, 3 connections) and 12-probe stability/jitter test measure *local connection latency and jitter* — explicitly **not** Mobile Legends in-game server ping.
+- **Connection status:** Device Check shows Wi-Fi, mobile data, offline, or a generic connected status for other transports. It does not run an external latency test.
 - **Local network controls:** Network Stability limits background Wi-Fi/BLE scans and uses Data Saver with exemptions for the selected game and Keep Alive apps. Recording uses a `WifiManager.WIFI_MODE_FULL_LOW_LATENCY` lock when supported.
 
 ---
 
-## Key Features (`v1.0.1`)
+## Key Features (`v1.0.2`)
 
 ### 1. Play Hub & Device Check
 - **Play Hub:** Use **+ Add** to choose games from installed launcher apps, then select a game to **Record & Play** or **Play only**. Each game remembers its recording, audio, and Boost settings. Existing Mobile Legends preferences migrate automatically, and screen-only recording is available when the selected game is unavailable.
 - **Device Readiness Snapshot:** Live memory headroom, thermal status, display refresh/power saver state, and active network type, plus shortcuts to system **Internet** and **Focus / DND** settings.
-- **Optional TCP Handshake Check:** Measures 3-attempt public TCP handshake timing against `1.1.1.1:443`.
 
 ### 2. Smart Screen & Internal Game Audio Recorder
 - **Recording Modes:**
@@ -61,7 +60,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 | Component | Details |
 | :--- | :--- |
 | **Application ID** | `ph.taduwa.app` |
-| **Version** | `1.0.1` (`versionCode 9`) |
+| **Version** | `1.0.2` (`versionCode 10`) |
 | **Android SDK** | `minSdk 29` (Android 10+), `compileSdk 36`, `targetSdk 36` |
 | **Language & UI** | Java 17 + Android Framework XML Views (`android.useAndroidX=true`) |
 | **Build Tools** | Gradle `9.3.1`, Android Gradle Plugin `8.12.0` |
@@ -73,7 +72,7 @@ Powered by [Shizuku](https://shizuku.rikka.app/) (`UID 2000` shell via Android W
 
 Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xml):
 
-- **`INTERNET`, `ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`:** Connectivity state, optional TCP/jitter checks, and keeping `WIFI_MODE_FULL_LOW_LATENCY` / recording wakes active safely.
+- **`ACCESS_NETWORK_STATE`, `ACCESS_WIFI_STATE`, `WAKE_LOCK`:** Connectivity state and keeping `WIFI_MODE_FULL_LOW_LATENCY` / recording wakes active safely.
 - **`FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_MEDIA_PROJECTION`, `FOREGROUND_SERVICE_MICROPHONE`, `RECORD_AUDIO`:** Required for foreground screen capture and optional game/mic audio capture.
 - **`POST_NOTIFICATIONS`:** Recording notifications with controls, and warnings when Boost cleanup is pending.
 - **`SYSTEM_ALERT_WINDOW`:** Optional permission for the Floating Pop Icon overlay.
@@ -105,6 +104,8 @@ Declared in [`app/src/main/AndroidManifest.xml`](app/src/main/AndroidManifest.xm
 ---
 
 ## Real-Device Testing Helper (ADB)
+
+To investigate gameplay lag or recording overhead, use the [MLBB performance benchmark](docs/mlbb-performance-benchmark.md) and its results template. The checklist below is for functional smoke testing, not an FPS comparison.
 
 ### In-game checklist: Mobile Legends only
 

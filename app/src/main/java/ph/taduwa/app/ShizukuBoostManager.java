@@ -439,22 +439,6 @@ public final class ShizukuBoostManager {
         });
     }
 
-    public void readNetworkDiagnostics(ResultCallback callback) {
-        executor.execute(() -> {
-            IShizukuBoostService svc = requireService();
-            if (svc == null) {
-                postResult(callback, false, "Shizuku service is not ready yet.");
-                return;
-            }
-            try {
-                postResult(callback, true, collectNetworkSummaryText(svc));
-            } catch (RemoteException e) {
-                postResult(callback, false, "Binder error: " + e.getMessage());
-            }
-        });
-    }
-
-
     public void applyMatchBoost(String targetPkg, ResultCallback callback) {
         final Set<String> keepAlive = getKeepAlivePackages();
 
