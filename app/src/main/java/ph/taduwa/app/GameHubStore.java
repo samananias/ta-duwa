@@ -309,16 +309,26 @@ public final class GameHubStore {
         editor.apply();
     }
 
+    void recommendLightweight(String pkg) {
+        if (GameBoostCommands.isValidPackageName(pkg)) {
+            hubPrefs().edit().putBoolean("hot_session." + pkg, true).apply();
+        }
+    }
+
+    boolean consumeThermalAdvice(String pkg) {
+        String key = "hot_session." + pkg;
+        if (!hubPrefs().getBoolean(key, false)) return false;
+        hubPrefs().edit().remove(key).apply();
+        return true;
+    }
+
     private GamePreset buildMigratedMlbbPreset() {
         SharedPreferences boostPrefs = appContext.getSharedPreferences(LEGACY_BOOST_PREFS, Context.MODE_PRIVATE);
 
         GameBoostCommands.BoostProfile profile = GameBoostCommands.BoostProfile.fromPrefString(
                 boostPrefs.getString("boost_profile", GameBoostCommands.BoostProfile.OFF.name()));
-        boolean quietBg = boostPrefs.getBoolean("quiet_bg_apps", true);
+        // Old presets never identified specific apps to close.
         boolean autoDnd = boostPrefs.getBoolean("auto_dnd", true);
-        boolean netBoost = boostPrefs.getBoolean("network_boost", true);
-        GameBoostCommands.DnsPreset dns = GameBoostCommands.DnsPreset.fromPrefString(
-                boostPrefs.getString("dns_preset", GameBoostCommands.DnsPreset.DEFAULT.name()));
         boolean autoLaunch = boostPrefs.getBoolean("auto_apply_on_launch", false);
 
         String label = resolveAppLabel(GameBoostCommands.MLBB_PACKAGE, DEFAULT_MLBB_LABEL);
@@ -326,10 +336,8 @@ public final class GameHubStore {
                 GameBoostCommands.MLBB_PACKAGE,
                 label,
                 profile,
-                quietBg,
+                false,
                 autoDnd,
-                netBoost,
-                dns,
                 autoLaunch,
                 ScreenRecordingService.loadModePref(appContext),
                 ScreenRecordingService.loadPreferLandscapePref(appContext),

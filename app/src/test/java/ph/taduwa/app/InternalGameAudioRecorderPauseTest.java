@@ -59,4 +59,13 @@ public class InternalGameAudioRecorderPauseTest {
         adjuster.markResumePending();
         assertEquals(2_500_000L, adjuster.adjust(2_500_000L));
     }
+
+    @Test public void resumeAt120Fps() {
+        InternalGameAudioRecorder.PausePtsAdjuster pts =
+                new InternalGameAudioRecorder.PausePtsAdjuster(InternalGameAudioRecorder.videoStepUs(120));
+        pts.adjust(100000L);
+        pts.markResumePending();
+        assertEquals(108333L, pts.adjust(6000000L));
+        assertEquals(11111L, InternalGameAudioRecorder.videoStepUs(90));
+    }
 }

@@ -40,9 +40,8 @@ public final class GamePreset {
     public final String displayName;
     public final GameBoostCommands.BoostProfile boostProfile;
     public final boolean quietBg;
+    public final Set<String> closePackages;
     public final boolean autoDnd;
-    public final boolean networkBoost;
-    public final GameBoostCommands.DnsPreset dnsPreset;
     public final boolean autoApplyOnLaunch;
     public final SmartRecordingProfileSelector.Mode recordingMode;
     public final boolean preferLandscape;
@@ -54,21 +53,30 @@ public final class GamePreset {
             GameBoostCommands.BoostProfile boostProfile,
             boolean quietBg,
             boolean autoDnd,
-            boolean networkBoost,
-            GameBoostCommands.DnsPreset dnsPreset,
             boolean autoApplyOnLaunch,
             SmartRecordingProfileSelector.Mode recordingMode,
             boolean preferLandscape,
             SmartRecordingProfileSelector.AudioMode audioMode) {
+        this(packageName, displayName, boostProfile, quietBg, autoDnd, autoApplyOnLaunch,
+                recordingMode, preferLandscape, audioMode, Collections.emptySet());
+    }
+
+    private GamePreset(String packageName, String displayName, GameBoostCommands.BoostProfile boostProfile,
+            boolean quietBg, boolean autoDnd, boolean autoApplyOnLaunch,
+            SmartRecordingProfileSelector.Mode recordingMode, boolean preferLandscape,
+            SmartRecordingProfileSelector.AudioMode audioMode, Set<String> choices) {
+        Set<String> approved = new java.util.TreeSet<>();
+        for (String pkg : choices) {
+            if (GameBoostCommands.isClosingCandidate(pkg, packageName)) approved.add(pkg);
+        }
+        closePackages = Collections.unmodifiableSet(approved);
         this.packageName = packageName;
         this.displayName = (displayName != null && !displayName.trim().isEmpty())
                 ? displayName.trim()
                 : packageName;
         this.boostProfile = boostProfile != null ? boostProfile : GameBoostCommands.BoostProfile.OFF;
-        this.quietBg = quietBg;
+        this.quietBg = quietBg && !closePackages.isEmpty();
         this.autoDnd = autoDnd;
-        this.networkBoost = networkBoost;
-        this.dnsPreset = dnsPreset != null ? dnsPreset : GameBoostCommands.DnsPreset.DEFAULT;
         this.autoApplyOnLaunch = autoApplyOnLaunch;
         this.recordingMode = recordingMode != null
                 ? recordingMode
@@ -94,10 +102,8 @@ public final class GamePreset {
                 cleanPkg,
                 displayName,
                 GameBoostCommands.BoostProfile.OFF,
+                false,
                 true,
-                true,
-                true,
-                GameBoostCommands.DnsPreset.DEFAULT,
                 false,
                 SmartRecordingProfileSelector.Mode.BALANCED_30,
                 true,
@@ -111,16 +117,14 @@ public final class GamePreset {
                 boostProfile,
                 quietBg,
                 autoDnd,
-                networkBoost,
-                dnsPreset,
                 autoApplyOnLaunch,
                 recordingMode,
                 preferLandscape,
-                audioMode);
+                audioMode, closePackages);
     }
 
     GamePreset withBoostProfile(GameBoostCommands.BoostProfile profile) {
-        return withBoostSettings(profile, quietBg, autoDnd, networkBoost, dnsPreset, autoApplyOnLaunch);
+        return withBoostSettings(profile, quietBg, autoDnd, autoApplyOnLaunch);
     }
 
     boolean shouldAutoApplyBoostOnLaunch() {
@@ -131,8 +135,6 @@ public final class GamePreset {
             GameBoostCommands.BoostProfile newProfile,
             boolean newQuietBg,
             boolean newAutoDnd,
-            boolean newNetworkBoost,
-            GameBoostCommands.DnsPreset newDnsPreset,
             boolean newAutoApplyOnLaunch) {
         return new GamePreset(
                 packageName,
@@ -140,12 +142,10 @@ public final class GamePreset {
                 newProfile,
                 newQuietBg,
                 newAutoDnd,
-                newNetworkBoost,
-                newDnsPreset,
                 newAutoApplyOnLaunch,
                 recordingMode,
                 preferLandscape,
-                audioMode);
+                audioMode, closePackages);
     }
 
     public GamePreset withRecordingSettings(
@@ -158,12 +158,15 @@ public final class GamePreset {
                 boostProfile,
                 quietBg,
                 autoDnd,
-                networkBoost,
-                dnsPreset,
                 autoApplyOnLaunch,
                 newRecordingMode,
                 newPreferLandscape,
-                newAudioMode);
+                newAudioMode, closePackages);
+    }
+
+    public GamePreset withClosePackages(Set<String> packages) {
+        return new GamePreset(packageName, displayName, boostProfile, quietBg, autoDnd,
+                autoApplyOnLaunch, recordingMode, preferLandscape, audioMode, packages);
     }
 
     public String serialize() {
@@ -171,10 +174,9 @@ public final class GamePreset {
         sb.append("pkg=").append(escapeValue(packageName)).append('\n');
         sb.append("name=").append(escapeValue(displayName)).append('\n');
         sb.append("profile=").append(boostProfile.name()).append('\n');
+        sb.append("close=").append(String.join(",", closePackages)).append('\n');
         sb.append("quiet=").append(quietBg).append('\n');
         sb.append("dnd=").append(autoDnd).append('\n');
-        sb.append("net=").append(networkBoost).append('\n');
-        sb.append("dns=").append(dnsPreset.name()).append('\n');
         sb.append("autoLaunch=").append(autoApplyOnLaunch).append('\n');
         sb.append("recMode=").append(recordingMode.name()).append('\n');
         sb.append("landscape=").append(preferLandscape).append('\n');
@@ -205,11 +207,8 @@ public final class GamePreset {
         String name = map.get("name");
         GameBoostCommands.BoostProfile profile =
                 GameBoostCommands.BoostProfile.fromPrefString(map.get("profile"));
-        boolean quiet = parseBoolean(map.get("quiet"), true);
+        boolean quiet = parseBoolean(map.get("quiet"), false);
         boolean dnd = parseBoolean(map.get("dnd"), true);
-        boolean net = parseBoolean(map.get("net"), true);
-        GameBoostCommands.DnsPreset dns =
-                GameBoostCommands.DnsPreset.fromPrefString(map.get("dns"));
         boolean autoLaunch = parseBoolean(map.get("autoLaunch"), false);
         SmartRecordingProfileSelector.Mode recMode =
                 parseRecordingMode(map.get("recMode"));
@@ -223,12 +222,10 @@ public final class GamePreset {
                 profile,
                 quiet,
                 dnd,
-                net,
-                dns,
                 autoLaunch,
                 recMode,
                 landscape,
-                audio);
+                audio, new HashSet<>(Arrays.asList(map.getOrDefault("close", "").split(","))));
     }
 
     private static boolean parseBoolean(String value, boolean defaultVal) {

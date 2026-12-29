@@ -12,41 +12,12 @@ public class SmartRecordingProfileSelectorTest {
     private static final long GIB = SmartRecordingProfileSelector.GIB;
 
     private static SmartRecordingProfileSelector.EncoderSupportChecker alwaysSupported() {
-        return new SmartRecordingProfileSelector.EncoderSupportChecker() {
-            @Override
-            public boolean isHardwareAvcSurfaceSupported(int width, int height, int fps) {
-                return true;
-            }
-
-            @Override
-            public boolean isBaselineProfileSupported() {
-                return true;
-            }
-
-            @Override
-            public String getInspectedCodecName() {
-                return "c2.test.avc.encoder";
-            }
-        };
+        return (width, height, fps) -> new SmartRecordingProfileSelector.EncoderMatch("c2.test.avc.encoder", true);
     }
 
     private static SmartRecordingProfileSelector.EncoderSupportChecker maxFpsSupported(int maxFps) {
-        return new SmartRecordingProfileSelector.EncoderSupportChecker() {
-            @Override
-            public boolean isHardwareAvcSurfaceSupported(int width, int height, int fps) {
-                return fps <= maxFps;
-            }
-
-            @Override
-            public boolean isBaselineProfileSupported() {
-                return true;
-            }
-
-            @Override
-            public String getInspectedCodecName() {
-                return "c2.test.capped";
-            }
-        };
+        return (width, height, fps) -> fps <= maxFps
+                ? new SmartRecordingProfileSelector.EncoderMatch("c2.test.capped", true) : null;
     }
 
     @Test
@@ -198,22 +169,8 @@ public class SmartRecordingProfileSelectorTest {
     @Test
     public void asymmetricHardwareEncoder_acceptsLandscape720p60EvenWhenPortraitRejected() {
         SmartRecordingProfileSelector.EncoderSupportChecker landscapeOnlyChecker =
-                new SmartRecordingProfileSelector.EncoderSupportChecker() {
-                    @Override
-                    public boolean isHardwareAvcSurfaceSupported(int width, int height, int fps) {
-                        return width <= 1920 && height <= 1088 && fps <= 60;
-                    }
-
-                    @Override
-                    public boolean isBaselineProfileSupported() {
-                        return true;
-                    }
-
-                    @Override
-                    public String getInspectedCodecName() {
-                        return "c2.test.landscape1080p";
-                    }
-                };
+                (width, height, fps) -> width <= 1920 && height <= 1088 && fps <= 60
+                        ? new SmartRecordingProfileSelector.EncoderMatch("c2.test.landscape1080p", true) : null;
 
         SmartRecordingProfileSelector.DeviceSnapshot snap =
                 new SmartRecordingProfileSelector.DeviceSnapshot(
@@ -278,5 +235,35 @@ public class SmartRecordingProfileSelectorTest {
         assertEquals(SmartRecordingProfileSelector.Mode.LIGHTWEIGHT, overridden.appliedMode);
         assertEquals(480, overridden.height);
         assertEquals(24, overridden.fps);
+    }
+
+    @Test public void secondEncoderWins() {
+        SmartRecordingProfileSelector.DeviceSnapshot phone = new SmartRecordingProfileSelector.DeviceSnapshot(
+                2400,1080,120f,9*GIB,3*GIB,false,false,0,0.2f);
+        SmartRecordingProfileSelector.RecordingProfile profile = SmartRecordingProfileSelector.selectProfile(
+                SmartRecordingProfileSelector.Mode.HIGH_FPS, phone, (w,h,fps) ->
+                w == 1600 && h == 720 && fps == 120
+                        ? new SmartRecordingProfileSelector.EncoderMatch("second-avc", false) : null);
+        assertEquals("second-avc", profile.inspectedCodecName);
+        assertEquals(120, profile.fps);
+        assertTrue(profile.hardwareVerified);
+        assertFalse(profile.preferBaselineProfile);
+        SmartRecordingProfileSelector.RecordingProfile fallback = SmartRecordingProfileSelector.selectProfile(
+                SmartRecordingProfileSelector.Mode.HIGH_FPS, phone, (w,h,fps) -> null);
+        assertFalse(fallback.hardwareVerified);
+        assertEquals(24, fallback.fps);
+    }
+
+    @Test public void genericRecorderAvoidsExperimentalFps() {
+        SmartRecordingProfileSelector.DeviceSnapshot phone = new SmartRecordingProfileSelector.DeviceSnapshot(
+                2400,1080,120f,9*GIB,3*GIB,false,false,0,0.2f);
+        for (SmartRecordingProfileSelector.AudioMode audio : SmartRecordingProfileSelector.AudioMode.values()) {
+            SmartRecordingProfileSelector.RecordingProfile profile =
+                    SmartRecordingProfileSelector.selectForAudio(SmartRecordingProfileSelector.Mode.HIGH_FPS,
+                            phone, alwaysSupported(), audio);
+            boolean direct = audio == SmartRecordingProfileSelector.AudioMode.GAME_AUDIO;
+            assertEquals(direct ? 120 : 60, profile.fps);
+            assertEquals(direct, profile.hardwareVerified);
+        }
     }
 }

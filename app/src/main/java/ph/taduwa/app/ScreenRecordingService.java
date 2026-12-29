@@ -29,7 +29,11 @@ import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Environment;
 import android.os.Handler;
+import android.os.HandlerThread;
 import android.os.IBinder;
+import android.os.PowerManager;
+import android.os.ResultReceiver;
+import android.os.SystemClock;
 import android.os.Looper;
 import android.os.ParcelFileDescriptor;
 import android.provider.MediaStore;
@@ -44,7 +48,6 @@ import java.nio.ByteBuffer;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Foreground service active only while recording gameplay via MediaProjection.
@@ -60,13 +63,7 @@ public class ScreenRecordingService extends Service {
 
     public static final String EXTRA_RESULT_CODE = "result_code";
     public static final String EXTRA_RESULT_DATA = "result_data";
-    public static final String EXTRA_WIDTH = "width";
-    public static final String EXTRA_HEIGHT = "height";
-    public static final String EXTRA_FPS = "fps";
-    public static final String EXTRA_BITRATE = "bitrate";
-    public static final String EXTRA_BASELINE = "prefer_baseline";
     public static final String EXTRA_AUDIO_MODE = "audio_mode";
-    public static final String EXTRA_CODEC_NAME = "codec_name";
     public static final String EXTRA_SHOW_POP_ICON = "show_pop_icon";
     public static final String EXTRA_STOPPED_FROM_POP = "stopped_from_pop";
     public static final String EXTRA_DISMISS_OVERLAY = "dismiss_overlay";
@@ -100,7 +97,36 @@ public class ScreenRecordingService extends Service {
     private static volatile int activeHeight = 0;
     private static volatile int activeFps = 0;
 
-    private final Object lock = new Object();
+    private static final RecordingSessionState SESSION = new RecordingSessionState();
+    private final HandlerThread captureThread = new HandlerThread("TaDuwa-Capture");
+    private Handler capture;
+    private long sessionId;
+    private PowerManager.OnThermalStatusChangedListener thermalListener;
+    private RecordingThermalPolicy thermalPolicy;
+    private String recordingGame;
+    private Runnable cancelScreenshot;
+
+    static boolean isCaptureBusy() {
+        return SESSION.isBusy();
+    }
+
+    static void rememberFailure(Context context) {
+        context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("capture_failed", true).apply();
+    }
+
+    static boolean consumeFailure(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        if (!prefs.getBoolean("capture_failed", false)) return false;
+        prefs.edit().remove("capture_failed").apply();
+        return true;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        captureThread.start();
+        capture = new Handler(captureThread.getLooper());
+    }
     private MediaProjection mediaProjection;
     private MediaProjection.Callback projectionCallback;
     private VirtualDisplay virtualDisplay;
@@ -111,8 +137,6 @@ public class ScreenRecordingService extends Service {
     private Uri outputUri;
     private String outputDisplayName;
     private WifiManager.WifiLock lowLatencyWifiLock;
-    private int activeFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PROJECTION;
-    private boolean cleaningUp = false;
     private volatile boolean capturingScreenshot = false;
 
     public static void saveShowPopIconPref(Context context, boolean showPopIcon) {
@@ -189,18 +213,22 @@ public class ScreenRecordingService extends Service {
             return START_NOT_STICKY;
         }
         String action = intent.getAction();
+        if (!ACTION_START.equals(action) && !SESSION.isBusy()) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             boolean fromPop = intent.getBooleanExtra(EXTRA_STOPPED_FROM_POP, false);
             boolean dismissOverlay = intent.getBooleanExtra(EXTRA_DISMISS_OVERLAY, false);
-            stopRecordingInternal(false, fromPop, dismissOverlay);
+            requestStop(sessionId, false, fromPop, dismissOverlay);
             return START_NOT_STICKY;
         }
         if (ACTION_TOGGLE_PAUSE.equals(action)) {
-            togglePauseInternal();
+            capture.post(this::togglePauseInternal);
             return START_NOT_STICKY;
         }
         if (ACTION_SCREENSHOT.equals(action)) {
-            takeScreenshotInternal();
+            capture.post(this::takeScreenshotInternal);
             return START_NOT_STICKY;
         }
         if (ACTION_START.equals(action)) {
@@ -211,19 +239,26 @@ public class ScreenRecordingService extends Service {
 
     @Override
     public void onDestroy() {
-        stopRecordingInternal(false, false, false);
+        requestStop(sessionId, true, false, false);
+        captureThread.quitSafely();
         super.onDestroy();
     }
 
+    @SuppressWarnings("deprecation")
     private void handleStart(Intent intent) {
+        ResultReceiver receiver = intent.getParcelableExtra(RecordingRequest.RECEIVER);
+        long id = SESSION.begin();
+        if (id == 0) {
+            if (receiver != null) receiver.send(Activity.RESULT_CANCELED, null);
+            return;
+        }
+        sessionId = id;
+        long deadline = intent.getLongExtra(RecordingRequest.DEADLINE, Long.MAX_VALUE);
+        String game = intent.getStringExtra(RecordingRequest.GAME);
         int resultCode = intent.getIntExtra(EXTRA_RESULT_CODE, Activity.RESULT_CANCELED);
         Intent resultData = extractResultData(intent);
-        int width = intent.getIntExtra(EXTRA_WIDTH, 1600);
-        int height = intent.getIntExtra(EXTRA_HEIGHT, 720);
-        int fps = intent.getIntExtra(EXTRA_FPS, 30);
-        int bitrate = intent.getIntExtra(EXTRA_BITRATE, 2_500_000);
-        boolean preferBaseline = intent.getBooleanExtra(EXTRA_BASELINE, true);
-        String preferredCodecName = intent.getStringExtra(EXTRA_CODEC_NAME);
+        String mode = intent.getStringExtra(RecordingRequest.MODE);
+        boolean landscape = intent.getBooleanExtra(RecordingRequest.LANDSCAPE, true);
         boolean showPopIcon = intent.getBooleanExtra(EXTRA_SHOW_POP_ICON, true);
 
         SmartRecordingProfileSelector.AudioMode requestedAudio = parseAudioMode(intent.getStringExtra(EXTRA_AUDIO_MODE));
@@ -240,54 +275,100 @@ public class ScreenRecordingService extends Service {
             fgsType |= ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE;
         }
 
-        createNotificationChannel();
-        synchronized (lock) {
-            if (recordingActive) {
-                startForeground(
-                        NOTIFICATION_ID,
-                        buildRecordingNotification(activeWidth, activeHeight, activeFps, recordingPaused),
-                        activeFgsType);
-                return;
-            }
-            activeFgsType = fgsType;
-            startForeground(NOTIFICATION_ID, buildRecordingNotification(width, height, fps, false), fgsType);
-
-            if (resultCode != Activity.RESULT_OK || resultData == null) {
-                failAndStop("Missing user consent token.");
-                return;
-            }
+        try {
+            createNotificationChannel();
+            startForeground(NOTIFICATION_ID, buildRecordingNotification(0, 0, 0, false), fgsType);
+        } catch (RuntimeException ex) {
+            SESSION.beginStop(id);
+            SESSION.finish(id);
+            if (receiver != null) receiver.send(Activity.RESULT_CANCELED, null);
+            failAndStop(getString(R.string.recording_start_failed));
+            return;
+        }
+        capture.post(() -> {
+            boolean started = false;
             try {
-                startCaptureSession(
-                        resultCode,
-                        resultData,
-                        preferredCodecName,
-                        width,
-                        height,
-                        fps,
-                        bitrate,
-                        preferBaseline,
-                        effectiveAudio);
-                recordingActive = true;
-                recordingPaused = false;
-                capturingScreenshot = false;
-                activeWidth = width;
-                activeHeight = height;
-                activeFps = fps;
-                acquireLowLatencyWifiLockLocked();
-                if (showPopIcon && Settings.canDrawOverlays(this)) {
-                    FloatingOverlayService.sendOverlayCommand(
-                            this, FloatingOverlayService.ACTION_SHOW_RECORDING);
+                if (resultCode != Activity.RESULT_OK || resultData == null
+                        || SystemClock.elapsedRealtime() >= deadline) {
+                    throw new IOException("Capture consent unavailable or launch deadline reached");
                 }
-                notifyStarted(width, height, fps);
+                requireStarting(id, deadline);
+                SmartRecordingProfileSelector.RecordingProfile profile = SmartRecordingProfileSelector.selectForAudio(
+                        SmartRecordingProfileSelector.Mode.valueOf(mode), RecordingDeviceState.collect(this, landscape),
+                        new SmartRecordingProfileSelector.AndroidAvcEncoderChecker(), effectiveAudio);
+                requireStarting(id, deadline);
+                startCaptureSession(id, resultCode, resultData, profile.inspectedCodecName,
+                        profile.width, profile.height, profile.fps, profile.bitrateBps,
+                        profile.preferBaselineProfile, effectiveAudio, deadline);
+                if (SystemClock.elapsedRealtime() >= deadline || !SESSION.markStarted(id)) {
+                    throw new IOException("Recording startup cancelled");
+                }
+                recordingPaused = false;
+                recordingActive = true;
+                started = true;
+                acquireLowLatencyWifiLockOnWorker();
+                startThermalWatch(game);
+                MAIN_HANDLER.post(() -> {
+                    if (!SESSION.isActive(id)) return;
+                    updateRecordingNotification(activeWidth, activeHeight, activeFps, false);
+                    if (showPopIcon && Settings.canDrawOverlays(this)) {
+                        FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SHOW_RECORDING);
+                    }
+                    notifyStarted(activeWidth, activeHeight, activeFps);
+                });
             } catch (Exception ex) {
-                cleanupPendingMediaRow();
-                releaseResourcesLocked();
-                failAndStop(ex.getMessage() != null ? ex.getMessage() : "Encoder start failed");
+                if (SESSION.beginStop(id)) {
+                    stopThermalWatch();
+                    releaseResourcesOnWorker();
+                    cleanupPendingMediaRow();
+                    MAIN_HANDLER.post(() -> {
+                        SESSION.finish(id);
+                        failAndStop(getString(R.string.recording_start_failed));
+                    });
+                }
+            } finally {
+                if (receiver != null) receiver.send(started ? Activity.RESULT_OK : Activity.RESULT_CANCELED, null);
             }
+        });
+    }
+
+    private void startThermalWatch(String game) {
+        PowerManager power = getSystemService(PowerManager.class);
+        if (power == null || !GameBoostCommands.isValidPackageName(game)) return;
+        RecordingThermalPolicy policy = new RecordingThermalPolicy();
+        thermalPolicy = policy;
+        recordingGame = game;
+        thermalListener = status -> policy.onStatus(status, SystemClock.elapsedRealtime());
+        try {
+            power.addThermalStatusListener(capture::post, thermalListener);
+            thermalListener.onThermalStatusChanged(power.getCurrentThermalStatus());
+        } catch (RuntimeException unavailable) {
+            stopThermalWatch();
+        }
+    }
+
+    private void stopThermalWatch() {
+        if (thermalListener == null) return;
+        try {
+            getSystemService(PowerManager.class).removeThermalStatusListener(thermalListener);
+        } catch (RuntimeException ignored) {
+            // Some OEMs report no thermal support.
+        }
+        thermalListener = null;
+        if (thermalPolicy.recommendLightweight(SystemClock.elapsedRealtime())) {
+            GameHubStore.getInstance(this).recommendLightweight(recordingGame);
+        }
+        thermalPolicy = null;
+    }
+
+    private static void requireStarting(long id, long deadline) throws IOException {
+        if (!SESSION.mayPrepare(id, SystemClock.elapsedRealtime(), deadline)) {
+            throw new IOException("Recording cancelled or deadline reached");
         }
     }
 
     private void startCaptureSession(
+            long id,
             int resultCode,
             Intent resultData,
             String preferredCodecName,
@@ -296,7 +377,7 @@ public class ScreenRecordingService extends Service {
             int fps,
             int bitrate,
             boolean preferBaseline,
-            SmartRecordingProfileSelector.AudioMode audioMode) throws IOException {
+            SmartRecordingProfileSelector.AudioMode audioMode, long deadline) throws IOException {
         MediaProjectionManager projectionManager =
                 (MediaProjectionManager) getSystemService(Context.MEDIA_PROJECTION_SERVICE);
         if (projectionManager == null) {
@@ -311,7 +392,7 @@ public class ScreenRecordingService extends Service {
         projectionCallback = new MediaProjection.Callback() {
             @Override
             public void onStop() {
-                stopRecordingInternal(true, false, false);
+                requestStop(id, true, false, false);
             }
 
             @Override
@@ -324,45 +405,82 @@ public class ScreenRecordingService extends Service {
         };
         mediaProjection.registerCallback(projectionCallback, MAIN_HANDLER);
 
+        requireStarting(id, deadline);
         prepareMediaStoreOutput();
         outputPfd = getContentResolver().openFileDescriptor(outputUri, "rw");
         if (outputPfd == null) {
             throw new IOException("Unable to open Movies/TaDuwa file descriptor");
         }
 
-        Surface captureSurface;
-        boolean startedInternal = false;
+        requireStarting(id, deadline);
+        Surface captureSurface = null;
         if (audioMode == SmartRecordingProfileSelector.AudioMode.GAME_AUDIO) {
-            try {
+            // Retry a lower video configuration before abandoning audio. Never reuse the grant.
+            while (captureSurface == null) {
+                requireStarting(id, deadline);
                 internalAudioRecorder = new InternalGameAudioRecorder();
-                internalAudioRecorder.prepare(
-                        this,
-                        mediaProjection,
-                        outputPfd.getFileDescriptor(),
-                        preferredCodecName,
-                        width,
-                        height,
-                        fps,
-                        bitrate,
-                        preferBaseline,
-                        selectAvcLevel(width, height, fps));
-                captureSurface = internalAudioRecorder.getInputSurface();
-                startedInternal = true;
-            } catch (IOException | RuntimeException ex) {
-                if (internalAudioRecorder != null) {
+                try {
+                    internalAudioRecorder.prepare(this, mediaProjection, outputPfd.getFileDescriptor(),
+                            preferredCodecName, width, height, fps, bitrate, preferBaseline,
+                            selectAvcLevel(width, height, fps));
+                    captureSurface = internalAudioRecorder.getInputSurface();
+                } catch (InternalGameAudioRecorder.VideoSetupException videoFailure) {
                     internalAudioRecorder.releaseQuietly();
                     internalAudioRecorder = null;
+                    if (SystemClock.elapsedRealtime() >= deadline) throw videoFailure;
+                    SmartRecordingProfileSelector.RecordingProfile lower =
+                            lowerVideoProfile(width, height, fps);
+                    if (lower == null) throw videoFailure;
+                    width = lower.width;
+                    height = lower.height;
+                    fps = lower.fps;
+                    bitrate = lower.bitrateBps;
+                    preferBaseline = lower.preferBaselineProfile;
+                    preferredCodecName = lower.inspectedCodecName;
+                } catch (IOException | RuntimeException audioFailure) {
+                    internalAudioRecorder.releaseQuietly();
+                    internalAudioRecorder = null;
+                    showToastOnMainThread(getString(R.string.toast_audio_fallback_mute));
+                    audioMode = SmartRecordingProfileSelector.AudioMode.MUTE;
+                    if (fps > 60) {
+                        SmartRecordingProfileSelector.RecordingProfile lower = lowerVideoProfile(width, height, fps);
+                        if (lower == null) throw audioFailure;
+                        width = lower.width;
+                        height = lower.height;
+                        fps = lower.fps;
+                        bitrate = lower.bitrateBps;
+                        preferBaseline = lower.preferBaselineProfile;
+                    }
+                    break;
                 }
-                showToastOnMainThread(getString(R.string.toast_audio_fallback_mute));
-                prepareRecorderWithBaselineFallback(
-                        width, height, fps, bitrate, preferBaseline, SmartRecordingProfileSelector.AudioMode.MUTE);
-                captureSurface = mediaRecorder.getSurface();
             }
-        } else {
-            prepareRecorderWithBaselineFallback(width, height, fps, bitrate, preferBaseline, audioMode);
-            captureSurface = mediaRecorder.getSurface();
         }
-
+        // MediaRecorder selects its own AVC implementation. Only retry smaller targets
+        // before creating the single virtual display authorized by this grant.
+        while (captureSurface == null) {
+            requireStarting(id, deadline);
+            try {
+                prepareRecorderWithBaselineFallback(width, height, fps, bitrate, preferBaseline, audioMode);
+                captureSurface = mediaRecorder.getSurface();
+            } catch (RuntimeException | IOException failure) {
+                if (mediaRecorder != null) {
+                    try { mediaRecorder.release(); } catch (RuntimeException ignored) {}
+                    mediaRecorder = null;
+                }
+                requireStarting(id, deadline);
+                SmartRecordingProfileSelector.RecordingProfile lower = lowerVideoProfile(width, height, fps);
+                if (lower == null) throw failure;
+                width = lower.width;
+                height = lower.height;
+                fps = lower.fps;
+                bitrate = lower.bitrateBps;
+                preferBaseline = lower.preferBaselineProfile;
+            }
+        }
+        requireStarting(id, deadline);
+        activeWidth = width;
+        activeHeight = height;
+        activeFps = fps;
         activeCaptureSurface = captureSurface;
         int densityDpi = getResources().getDisplayMetrics().densityDpi;
         virtualDisplay = mediaProjection.createVirtualDisplay(
@@ -375,11 +493,29 @@ public class ScreenRecordingService extends Service {
                 null,
                 MAIN_HANDLER);
 
-        if (startedInternal) {
-            internalAudioRecorder.start();
+        if (virtualDisplay == null) throw new IOException("Display unavailable");
+        requireStarting(id, deadline);
+        if (internalAudioRecorder != null) {
+            internalAudioRecorder.start(() -> requestStop(id, true, false, false));
         } else {
             mediaRecorder.start();
         }
+    }
+
+    private SmartRecordingProfileSelector.RecordingProfile lowerVideoProfile(int width, int height, int fps) {
+        SmartRecordingProfileSelector.DeviceSnapshot snapshot = RecordingDeviceState.collect(this, width >= height);
+        SmartRecordingProfileSelector.AndroidAvcEncoderChecker checker =
+                new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
+        for (SmartRecordingProfileSelector.Mode mode : new SmartRecordingProfileSelector.Mode[] {
+                SmartRecordingProfileSelector.Mode.AUTO, SmartRecordingProfileSelector.Mode.BALANCED_30,
+                SmartRecordingProfileSelector.Mode.LIGHTWEIGHT }) {
+            SmartRecordingProfileSelector.RecordingProfile candidate =
+                    SmartRecordingProfileSelector.selectProfile(mode, snapshot, checker);
+            if (candidate.hardwareVerified && candidate.width <= width && candidate.height <= height
+                    && candidate.fps <= fps && (candidate.fps < fps || candidate.width < width
+                    || candidate.height < height)) return candidate;
+        }
+        return null;
     }
 
     private void togglePauseInternal() {
@@ -387,144 +523,110 @@ public class ScreenRecordingService extends Service {
         int width;
         int height;
         int fps;
-        synchronized (lock) {
-            if (!recordingActive) {
-                return;
-            }
-            nextPaused = !recordingPaused;
-            try {
-                if (internalAudioRecorder != null) {
-                    if (nextPaused) {
-                        internalAudioRecorder.pause();
-                    } else {
-                        internalAudioRecorder.resume();
-                    }
-                } else if (mediaRecorder != null) {
-                    if (nextPaused) {
-                        mediaRecorder.pause();
-                    } else {
-                        mediaRecorder.resume();
-                    }
+        if (!recordingActive) {
+            return;
+        }
+        nextPaused = !recordingPaused;
+        try {
+            if (internalAudioRecorder != null) {
+                if (nextPaused) {
+                    internalAudioRecorder.pause();
                 } else {
-                    return;
+                    internalAudioRecorder.resume();
                 }
-            } catch (RuntimeException ex) {
-                showToastOnMainThread(getString(R.string.recording_pause_unsupported));
+            } else if (mediaRecorder != null) {
+                if (nextPaused) {
+                    mediaRecorder.pause();
+                } else {
+                    mediaRecorder.resume();
+                }
+            } else {
                 return;
             }
-            recordingPaused = nextPaused;
-            width = activeWidth;
-            height = activeHeight;
-            fps = activeFps;
+        } catch (RuntimeException ex) {
+            showToastOnMainThread(getString(R.string.recording_pause_unsupported));
+            return;
         }
+        if (!SESSION.setPaused(sessionId, nextPaused)) return;
+        recordingPaused = nextPaused;
+        width = activeWidth;
+        height = activeHeight;
+        fps = activeFps;
 
-        if (FloatingOverlayService.isOverlayVisible()) {
-            Intent pauseOverlay = new Intent(this, FloatingOverlayService.class);
-            pauseOverlay.setAction(FloatingOverlayService.ACTION_UPDATE_PAUSED);
-            pauseOverlay.putExtra(FloatingOverlayService.EXTRA_PAUSED, nextPaused);
-            startService(pauseOverlay);
-        }
-        updateRecordingNotification(width, height, fps, nextPaused);
-        notifyPausedChanged(nextPaused);
+        MAIN_HANDLER.post(() -> {
+            if (!SESSION.isActive(sessionId)) return;
+            FloatingOverlayService.updatePaused(nextPaused);
+            updateRecordingNotification(width, height, fps, nextPaused);
+            notifyPausedChanged(nextPaused);
+        });
     }
 
     private void takeScreenshotInternal() {
-        final int shotW;
-        final int shotH;
-        synchronized (lock) {
-            if (!recordingActive
-                    || virtualDisplay == null
-                    || activeCaptureSurface == null
-                    || capturingScreenshot) {
-                return;
-            }
-            capturingScreenshot = true;
-            shotW = Math.max(16, activeWidth);
-            shotH = Math.max(16, activeHeight);
-        }
-
+        long id = sessionId;
+        if (!SESSION.isActive(id) || capturingScreenshot || virtualDisplay == null) return;
+        capturingScreenshot = true;
         FloatingOverlayService.setTemporarilyHiddenDirect(true);
-        MAIN_HANDLER.postDelayed(() -> captureSingleFrameOnMainThread(shotW, shotH), SCREENSHOT_OVERLAY_HIDE_DELAY_MS);
+        capture.postDelayed(() -> captureSingleFrame(id), SCREENSHOT_OVERLAY_HIDE_DELAY_MS);
     }
 
-    private void captureSingleFrameOnMainThread(int shotW, int shotH) {
+    private void captureSingleFrame(long id) {
+        if (!SESSION.isActive(id)) return;
+        int width = activeWidth;
+        int height = activeHeight;
         ImageReader reader;
         try {
-            reader = ImageReader.newInstance(shotW, shotH, PixelFormat.RGBA_8888, 2);
-        } catch (RuntimeException ex) {
-            restoreCaptureSurfaceAndOverlay();
+            reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
+        } catch (RuntimeException failure) {
+            capturingScreenshot = false;
+            FloatingOverlayService.setTemporarilyHiddenDirect(false);
             showToastOnMainThread(getString(R.string.toast_screenshot_failed));
             return;
         }
-
-        final AtomicBoolean handled = new AtomicBoolean(false);
-        final Runnable timeoutTask = () -> {
-            if (handled.compareAndSet(false, true)) {
-                restoreCaptureSurfaceAndOverlay();
-                closeReaderQuietly(reader);
-                showToastOnMainThread(getString(R.string.toast_screenshot_failed));
-            }
-        };
-
-        reader.setOnImageAvailableListener(imgReader -> {
-            if (!handled.compareAndSet(false, true)) {
-                return;
-            }
-            MAIN_HANDLER.removeCallbacks(timeoutTask);
-
-            Bitmap extractedBitmap = null;
-            try (Image image = imgReader.acquireLatestImage()) {
-                if (image != null) {
-                    extractedBitmap = extractBitmapFromImage(image, shotW, shotH);
-                }
-            } catch (RuntimeException ignored) {
-                extractedBitmap = null;
-            } finally {
-                restoreCaptureSurfaceAndOverlay();
-                closeReaderQuietly(imgReader);
-            }
-
-            if (extractedBitmap == null) {
-                showToastOnMainThread(getString(R.string.toast_screenshot_failed));
-                return;
-            }
-            final Bitmap finalShot = extractedBitmap;
-            new Thread(() -> persistScreenshotPng(finalShot), "TaDuwa-ShotSave").start();
-        }, MAIN_HANDLER);
-
-        synchronized (lock) {
-            if (!recordingActive || virtualDisplay == null || activeCaptureSurface == null) {
-                if (handled.compareAndSet(false, true)) {
-                    closeReaderQuietly(reader);
-                    restoreCaptureSurfaceAndOverlay();
-                }
-                return;
-            }
-            try {
-                virtualDisplay.setSurface(reader.getSurface());
-            } catch (RuntimeException ex) {
-                if (handled.compareAndSet(false, true)) {
-                    closeReaderQuietly(reader);
-                    restoreCaptureSurfaceAndOverlay();
-                    showToastOnMainThread(getString(R.string.toast_screenshot_failed));
-                }
-                return;
-            }
-        }
-        MAIN_HANDLER.postDelayed(timeoutTask, SCREENSHOT_TIMEOUT_MS);
-    }
-
-    private void restoreCaptureSurfaceAndOverlay() {
-        synchronized (lock) {
-            if (recordingActive && virtualDisplay != null && activeCaptureSurface != null) {
+        // All completions share this worker, including stop and timeout.
+        Runnable cleanup = () -> {
+            if (cancelScreenshot == null) return;
+            capture.removeCallbacks(cancelScreenshot);
+            cancelScreenshot = null;
+            if (SESSION.isActive(id)) {
                 try {
                     virtualDisplay.setSurface(activeCaptureSurface);
-                } catch (RuntimeException ignored) {
+                } catch (RuntimeException ex) {
+                    rememberFailure(this);
+                    requestStop(id, true, false, false);
                 }
             }
+            closeReaderQuietly(reader);
             capturingScreenshot = false;
+            FloatingOverlayService.setTemporarilyHiddenDirect(false);
+        };
+        cancelScreenshot = () -> {
+            cleanup.run();
+            if (SESSION.isActive(id)) showToastOnMainThread(getString(R.string.toast_screenshot_failed));
+        };
+        Runnable timeout = cancelScreenshot;
+        try {
+            reader.setOnImageAvailableListener(source -> {
+                if (cancelScreenshot != timeout) return;
+                Bitmap bitmap = null;
+                try (Image image = source.acquireLatestImage()) {
+                    if (image != null) bitmap = extractBitmapFromImage(image, width, height);
+                } catch (RuntimeException ignored) {
+                    // Restore the recording surface before reporting the failed shot.
+                } finally {
+                    cleanup.run();
+                }
+                if (bitmap == null) {
+                    showToastOnMainThread(getString(R.string.toast_screenshot_failed));
+                } else {
+                    Bitmap shot = bitmap;
+                    new Thread(() -> persistScreenshotPng(shot), "TaDuwa-ShotSave").start();
+                }
+            }, capture);
+            virtualDisplay.setSurface(reader.getSurface());
+            capture.postDelayed(timeout, SCREENSHOT_TIMEOUT_MS);
+        } catch (RuntimeException ex) {
+            timeout.run();
         }
-        FloatingOverlayService.setTemporarilyHiddenDirect(false);
     }
 
     private static Bitmap extractBitmapFromImage(Image image, int targetW, int targetH) {
@@ -702,78 +804,72 @@ public class ScreenRecordingService extends Service {
         }
     }
 
-    private void stopRecordingInternal(
-            boolean stoppedExternally,
-            boolean stoppedFromPop,
-            boolean dismissOverlay) {
-        String savedName = null;
-        boolean wasActive;
-        boolean validOutput = false;
-
-        synchronized (lock) {
-            if (cleaningUp) {
-                return;
-            }
-            cleaningUp = true;
-            wasActive = recordingActive;
-            recordingActive = false;
-            recordingPaused = false;
-            capturingScreenshot = false;
-            activeWidth = 0;
-            activeHeight = 0;
-            activeFps = 0;
-
-            if (internalAudioRecorder != null && wasActive) {
-                validOutput = internalAudioRecorder.stopAndRelease();
-                internalAudioRecorder = null;
-            } else if (mediaRecorder != null && wasActive) {
-                try {
-                    mediaRecorder.stop();
-                    validOutput = true;
-                } catch (RuntimeException ignored) {
-                    validOutput = false;
-                }
-            }
-            releaseResourcesLocked();
-
-            if (outputUri != null) {
-                if (validOutput) {
-                    ContentValues finalized = new ContentValues();
-                    finalized.put(MediaStore.Video.Media.IS_PENDING, 0);
-                    getContentResolver().update(outputUri, finalized, null, null);
-                    savedName = outputDisplayName;
-                } else {
-                    cleanupPendingMediaRow();
-                }
-                outputUri = null;
-            }
-            outputDisplayName = null;
-            cleaningUp = false;
-        }
-
-        if (dismissOverlay) {
-            FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_DISMISS);
-        } else if (FloatingOverlayService.isOverlayVisible()) {
-            FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SET_IDLE);
-        }
-
-        stopForeground(STOP_FOREGROUND_REMOVE);
-        stopSelf();
-
-        if (wasActive) {
-            String display = savedName != null ? savedName : "recording cancelled";
-            if (stoppedFromPop && savedName != null) {
-                showToastOnMainThread(getString(R.string.toast_saved_from_pop, savedName));
-            }
-            notifyStopped(display, stoppedExternally);
-        }
+    private void requestStop(long id, boolean external, boolean fromPop, boolean dismiss) {
+        if (!SESSION.beginStop(id)) return;
+        capture.post(() -> finishCapture(id, external, fromPop, dismiss));
     }
 
-    private void releaseResourcesLocked() {
-        releaseLowLatencyWifiLockLocked();
+    private void finishCapture(long id, boolean external, boolean fromPop, boolean dismiss) {
+        boolean wasActive = recordingActive;
+        recordingActive = false;
+        recordingPaused = false;
+        activeWidth = activeHeight = activeFps = 0;
+        if (cancelScreenshot != null) cancelScreenshot.run();
+        if (capturingScreenshot) FloatingOverlayService.setTemporarilyHiddenDirect(false);
+        capturingScreenshot = false;
+        stopThermalWatch();
+        boolean valid = false;
+        try {
+            if (internalAudioRecorder != null && wasActive) {
+                valid = internalAudioRecorder.stopAndRelease();
+                internalAudioRecorder = null;
+            } else if (mediaRecorder != null && wasActive) {
+                mediaRecorder.stop();
+                valid = true;
+            }
+        } catch (RuntimeException ignored) {
+            // A short or interrupted capture may have no valid samples.
+        } finally {
+            releaseResourcesOnWorker();
+        }
+        String saved = null;
+        if (valid && outputUri != null) {
+            ContentValues finalized = new ContentValues();
+            finalized.put(MediaStore.Video.Media.IS_PENDING, 0);
+            try {
+                if (getContentResolver().update(outputUri, finalized, null, null) > 0) {
+                    saved = outputDisplayName;
+                    outputUri = null;
+                }
+            } catch (RuntimeException ignored) {
+                // Never advertise an unpublished row as a saved recording.
+            }
+        }
+        cleanupPendingMediaRow();
+        outputDisplayName = null;
+        String name = saved;
+        MAIN_HANDLER.post(() -> {
+            SESSION.finish(id);
+            if (dismiss) {
+                FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_DISMISS);
+            } else if (FloatingOverlayService.isOverlayVisible()) {
+                FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SET_IDLE);
+            }
+            stopForeground(STOP_FOREGROUND_REMOVE);
+            stopSelf();
+            if (fromPop && name != null) {
+                showToastOnMainThread(getString(R.string.toast_saved_from_pop, name));
+            }
+            if (name == null) rememberFailure(this);
+            notifyStopped(name, external);
+        });
+    }
+
+    private void releaseResourcesOnWorker() {
+        releaseLowLatencyWifiLockOnWorker();
         activeCaptureSurface = null;
         if (virtualDisplay != null) {
-            virtualDisplay.release();
+            try { virtualDisplay.release(); } catch (RuntimeException ignored) {}
             virtualDisplay = null;
         }
         if (internalAudioRecorder != null) {
@@ -814,7 +910,7 @@ public class ScreenRecordingService extends Service {
         }
     }
 
-    private void acquireLowLatencyWifiLockLocked() {
+    private void acquireLowLatencyWifiLockOnWorker() {
         if (lowLatencyWifiLock != null && lowLatencyWifiLock.isHeld()) {
             return;
         }
@@ -834,7 +930,7 @@ public class ScreenRecordingService extends Service {
         }
     }
 
-    private void releaseLowLatencyWifiLockLocked() {
+    private void releaseLowLatencyWifiLockOnWorker() {
         if (lowLatencyWifiLock != null) {
             try {
                 if (lowLatencyWifiLock.isHeld()) {
@@ -857,6 +953,7 @@ public class ScreenRecordingService extends Service {
     }
 
     private void failAndStop(String message) {
+        rememberFailure(this);
         recordingActive = false;
         recordingPaused = false;
         capturingScreenshot = false;
@@ -935,7 +1032,7 @@ public class ScreenRecordingService extends Service {
         return new Notification.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_taduwa)
                 .setContentTitle(getString(R.string.notification_title))
-                .setContentText(paused
+                .setContentText(fps == 0 ? getString(R.string.recording_preparing) : paused
                         ? getString(R.string.notification_text_paused)
                         : getString(R.string.notification_text, width, height, fps))
                 .setOngoing(true)

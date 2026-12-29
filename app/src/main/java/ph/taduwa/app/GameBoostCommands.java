@@ -64,7 +64,6 @@ public final class GameBoostCommands {
 
     public static final List<String> CURATED_BG_PACKAGES = Collections.unmodifiableList(Arrays.asList(
             "com.facebook.katana",
-            "com.facebook.orca",
             "com.zhiliaoapp.musically",
             "com.ss.android.ugc.trill",
             "com.instagram.android",
@@ -73,8 +72,6 @@ public final class GameBoostCommands {
             "com.shopee.ph",
             "com.lazada.android",
             "com.twitter.android",
-            "com.discord",
-            "org.telegram.messenger",
             "com.spotify.music"
     ));
 
@@ -103,8 +100,6 @@ public final class GameBoostCommands {
     private static final Pattern WHITELIST_OUTPUT_PATTERN = Pattern.compile(
             "^(?:Restrict background (?:whitelisted|blacklisted) UIDs:\\s*)?(none|(?:\\d+(?:\\s+\\d+)*)?)$",
             Pattern.CASE_INSENSITIVE);
-    private static final Pattern DATA_SAVER_OUTPUT_PATTERN = Pattern.compile(
-            "^(?:Restrict background status:\\s*)?(enabled|disabled|true|false)$", Pattern.CASE_INSENSITIVE);
     private static final Pattern CURRENT_GAME_MODE_PATTERN = Pattern.compile(
             "current mode:\\s*(standard|performance|battery|custom)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern PERFORMANCE_SCALING_PATTERN = Pattern.compile(
@@ -117,14 +112,7 @@ public final class GameBoostCommands {
                     + "FGS|BFGS|PERCEPTIBLE|IMPORTANT|PERSISTENT|TRANSIENT|HEAVY_WEIGHT|BACKUP|"
                     + "CACHED_ACTIVITY|CACHED_ACTIVITY_CLIENT|CACHED_RECENT|CACHED_EMPTY)\\b");
 
-    private static final Pattern UID_PATTERN = Pattern.compile("uid:(\\d+)");
-    private static final Pattern RSSI_PATTERN = Pattern.compile("RSSI:\\s*(-?\\d+)");
-    private static final Pattern LINK_SPEED_PATTERN = Pattern.compile("Link speed:\\s*(\\d+\\s*Mbps)");
-    private static final Pattern TX_LINK_PATTERN = Pattern.compile("Tx Link speed:\\s*(\\d+\\s*Mbps)");
-    private static final Pattern FREQ_PATTERN = Pattern.compile("Frequency:\\s*(\\d+)\\s*MHz");
-    private static final Pattern TX_OK_PATTERN = Pattern.compile("successfulTxPackets:\\s*(\\d+)");
-    private static final Pattern TX_RETRY_PATTERN = Pattern.compile("retriedTxPackets:\\s*(\\d+)");
-
+    private static final Pattern UID_PATTERN = Pattern.compile("(?:^|\\s)uid:(\\d+)(?=\\s|$)");
     private GameBoostCommands() {
     }
 
@@ -144,24 +132,6 @@ public final class GameBoostCommands {
                 }
             }
             return OFF;
-        }
-    }
-
-    public enum DnsPreset {
-        DEFAULT,
-        CLOUDFLARE,
-        GOOGLE;
-
-        public static DnsPreset fromPrefString(String value) {
-            if (value == null) {
-                return DEFAULT;
-            }
-            for (DnsPreset preset : values()) {
-                if (preset.name().equals(value)) {
-                    return preset;
-                }
-            }
-            return DEFAULT;
         }
     }
 
@@ -195,6 +165,11 @@ public final class GameBoostCommands {
         public final boolean touchedNetwork;
         public final boolean touchedDns;
 
+        public BaselineSnapshot(String zenMode, boolean touchedDnd) {
+            this("", "", "", zenMode, "", "", Collections.emptySet(), touchedDnd, false, false);
+        }
+
+        // Only persisted sessions from older builds can own a Private DNS change.
         public BaselineSnapshot(
                 String wifiScanAlways,
                 String bleScanAlways,
@@ -240,32 +215,6 @@ public final class GameBoostCommands {
         }
         String trimmed = pkg.trim();
         return !trimmed.isEmpty() && PACKAGE_NAME_PATTERN.matcher(trimmed).matches();
-    }
-
-    public static List<String[]> buildApplyProfileCommands(BoostProfile profile, String targetPkg) {
-        String pkg = sanitizePackage(targetPkg);
-        BoostProfile resolved = profile != null ? profile : BoostProfile.OFF;
-        List<String[]> cmds = new ArrayList<>();
-        switch (resolved) {
-            case OFF:
-                cmds.add(new String[] { "cmd", "game", "set", "--downscale", "disable", "--fps", "0", pkg });
-                cmds.add(new String[] { "cmd", "game", "mode", "standard", pkg });
-                cmds.add(new String[] { "device_config", "delete", "game_overlay", pkg });
-                break;
-            case PERFORMANCE:
-                cmds.add(new String[] { "device_config", "put", "game_overlay", pkg, "mode=2,downscaleFactor=1.0" });
-                cmds.add(new String[] { "cmd", "game", "mode", "performance", pkg });
-                break;
-            case SMOOTH_GPU_85:
-                cmds.add(new String[] { "cmd", "game", "set", "--downscale", "0.85", pkg });
-                cmds.add(new String[] { "cmd", "game", "mode", "custom", pkg });
-                break;
-            case MAX_COOLING_75:
-                cmds.add(new String[] { "cmd", "game", "set", "--downscale", "0.75", pkg });
-                cmds.add(new String[] { "cmd", "game", "mode", "custom", pkg });
-                break;
-        }
-        return cmds;
     }
 
     public static List<String[]> buildApplyProfileCommandsForSdk(
@@ -330,62 +279,6 @@ public final class GameBoostCommands {
         return commands;
     }
 
-    public static List<String[]> buildResetAllCommands(String targetPkg) {
-        String pkg = sanitizePackage(targetPkg);
-        List<String[]> cmds = new ArrayList<>();
-        cmds.add(new String[] { "cmd", "game", "set", "--downscale", "disable", "--fps", "0", pkg });
-        cmds.add(new String[] { "cmd", "game", "mode", "standard", pkg });
-        cmds.add(new String[] { "device_config", "delete", "game_overlay", pkg });
-        cmds.add(new String[] { "cmd", "notification", "set_dnd", "off" });
-        cmds.addAll(buildNetworkBoostCommands(false, null));
-        cmds.addAll(buildDnsCommands(DnsPreset.DEFAULT));
-        return cmds;
-    }
-
-    public static List<String[]> buildNetworkBoostCommands(boolean enable) {
-        return buildNetworkBoostCommandsForUids(enable, null);
-    }
-
-    public static List<String[]> buildNetworkBoostCommands(boolean enable, String mlbbUid) {
-        if (enable && mlbbUid != null && !mlbbUid.trim().isEmpty()) {
-            return buildNetworkBoostCommandsForUids(true, Collections.singletonList(mlbbUid.trim()));
-        }
-        return buildNetworkBoostCommandsForUids(enable, Collections.<String>emptyList());
-    }
-
-    public static List<String[]> buildNetworkBoostCommandsForUids(
-            boolean enable, Collection<String> whitelistUids) {
-        List<String[]> cmds = new ArrayList<>();
-        if (enable) {
-            cmds.add(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "0" });
-            cmds.add(new String[] { "settings", "put", "global", "ble_scan_always_enabled", "0" });
-            if (whitelistUids != null) {
-                Set<String> deduped = new LinkedHashSet<>();
-                for (String uid : whitelistUids) {
-                    if (isValidNumericUid(uid)) {
-                        deduped.add(uid.trim());
-                    }
-                }
-                for (String uid : deduped) {
-                    cmds.add(new String[] { "cmd", "netpolicy", "add", "restrict-background-whitelist", uid });
-                }
-            }
-            cmds.add(new String[] { "cmd", "netpolicy", "set", "restrict-background", "true" });
-        } else {
-            cmds.add(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "1" });
-            cmds.add(new String[] { "settings", "put", "global", "ble_scan_always_enabled", "1" });
-            cmds.add(new String[] { "cmd", "netpolicy", "set", "restrict-background", "false" });
-        }
-        return cmds;
-    }
-
-    public static List<String[]> buildRestoreCommands(String targetPkg, BaselineSnapshot snapshot) {
-        if (snapshot == null) {
-            return buildResetAllCommands(targetPkg);
-        }
-        return buildRestoreCommands(snapshot, buildClearGameModeOnlyCommands(targetPkg));
-    }
-
     static List<String[]> buildRestoreCommands(
             BaselineSnapshot snapshot, List<String[]> gameRestoreCommands) {
         List<String[]> cmds = new ArrayList<>(gameRestoreCommands);
@@ -425,6 +318,33 @@ public final class GameBoostCommands {
         StringBuilder log = new StringBuilder();
         boolean ok = true;
         for (String[] command : commands) {
+            boolean overlay = "device_config".equals(command[0]);
+            boolean mode = "game".equals(command[1]) && "mode".equals(command[2]);
+            boolean dnd = "notification".equals(command[1]) && "set_dnd".equals(command[2]);
+            if (overlay || mode || dnd) {
+                String[] read = overlay ? new String[]{"device_config", "get", command[2], command[3]}
+                        : mode ? new String[]{"cmd","game","list-modes",command[4]}
+                        : new String[]{"settings","get","global","zen_mode"};
+                String expected = overlay ? ("delete".equals(command[1]) ? "null" : command[4]) : command[3];
+                String before = readRestoreValue(executor.run(read), mode, dnd);
+                if (dnd && before.isEmpty()) {
+                    ok = false;
+                    log.append("DND could not be read.\n");
+                    continue;
+                }
+                if (dnd && !before.equals(expected) && !"priority".equals(before)) {
+                    log.append("Preserved newer DND choice.\n");
+                    continue;
+                }
+                if (!before.equals(expected)) {
+                    executor.run(command);
+                    before = readRestoreValue(executor.run(read), mode, dnd);
+                }
+                boolean matched = before.equals(expected);
+                ok &= matched;
+                log.append(read[read.length - 1]).append(matched ? " restored\n" : " unconfirmed\n");
+                continue;
+            }
             CommandResult result = executor.run(command);
             boolean restored = result.isSuccess();
             if (!restored && "netpolicy".equals(command[1]) && "remove".equals(command[2])) {
@@ -432,10 +352,6 @@ public final class GameBoostCommands {
                         new String[] { "cmd", "netpolicy", "list", "restrict-background-whitelist" });
                 Set<String> remaining = read.isSuccess() ? readWhitelistedUids(read.output) : null;
                 restored = remaining != null && !remaining.contains(command[4]);
-            } else if (!restored && "device_config".equals(command[0])) {
-                CommandResult read = executor.run(new String[] { "device_config", "get", command[2], command[3] });
-                String expected = "delete".equals(command[1]) ? "null" : command[4];
-                restored = read.isSuccess() && expected.equals(read.output.trim());
             }
             ok &= restored;
             log.append(String.join(" ", command)).append(" -> ")
@@ -457,25 +373,12 @@ public final class GameBoostCommands {
         return new CommandResult(0, "Restored pre-boost device settings.\n" + result.output);
     }
 
-    public static List<String[]> buildDnsCommands(DnsPreset preset) {
-        DnsPreset resolved = preset != null ? preset : DnsPreset.DEFAULT;
-        List<String[]> cmds = new ArrayList<>();
-        switch (resolved) {
-            case CLOUDFLARE:
-                cmds.add(new String[] { "settings", "put", "global", "private_dns_specifier", "one.one.one.one" });
-                cmds.add(new String[] { "settings", "put", "global", "private_dns_mode", "hostname" });
-                break;
-            case GOOGLE:
-                cmds.add(new String[] { "settings", "put", "global", "private_dns_specifier", "dns.google" });
-                cmds.add(new String[] { "settings", "put", "global", "private_dns_mode", "hostname" });
-                break;
-            case DEFAULT:
-            default:
-                cmds.add(new String[] { "settings", "put", "global", "private_dns_mode", "opportunistic" });
-                cmds.add(new String[] { "settings", "delete", "global", "private_dns_specifier" });
-                break;
-        }
-        return cmds;
+    private static String readRestoreValue(CommandResult result, boolean mode, boolean dnd) {
+        if (!result.isSuccess()) return "";
+        String raw = result.output.trim();
+        if (mode) return parseCurrentGameMode(raw);
+        if (dnd) return raw.matches("[0-3]") ? mapZenModeToDndArg(raw) : "";
+        return raw;
     }
 
     public static String[] buildDndCommand(boolean enablePriority) {
@@ -487,7 +390,8 @@ public final class GameBoostCommands {
     }
 
     public static String[] buildForceStopCommand(String pkg) {
-        return new String[] { "am", "force-stop", pkg };
+        if (!isClosingCandidate(pkg, null)) throw new IllegalArgumentException("Protected package");
+        return new String[] { "am", "force-stop", "--user", "current", pkg };
     }
 
     public static boolean isSafeToQuietPackage(String pkg, String selfPkg) {
@@ -521,24 +425,18 @@ public final class GameBoostCommands {
         return true;
     }
 
-    public static List<String> filterQuietTargets(
-            Collection<String> installedThirdParty,
-            String selfPkg,
-            Set<String> keepAlivePackages) {
-        return filterQuietTargets(installedThirdParty, selfPkg, keepAlivePackages, MLBB_PACKAGE);
+    static boolean isClosingCandidate(String pkg, String targetGamePkg) {
+        return CURATED_BG_PACKAGES.contains(pkg) && isSafeToQuietPackage(pkg, "ph.taduwa.app", targetGamePkg);
     }
 
-    public static List<String> filterQuietTargets(
-            Collection<String> installedThirdParty,
-            String selfPkg,
-            Set<String> keepAlivePackages,
-            String targetGamePkg) {
+    static List<String> filterQuietTargets(Collection<String> installedThirdParty, String selfPkg,
+            Set<String> keepAlivePackages, String targetGamePkg, Set<String> approved) {
         List<String> targets = new ArrayList<>();
         if (installedThirdParty == null || installedThirdParty.isEmpty()) {
             return targets;
         }
         for (String candidate : CURATED_BG_PACKAGES) {
-            if (installedThirdParty.contains(candidate)
+            if (approved.contains(candidate) && installedThirdParty.contains(candidate)
                     && (keepAlivePackages == null || !keepAlivePackages.contains(candidate))
                     && isSafeToQuietPackage(candidate, selfPkg, targetGamePkg)) {
                 targets.add(candidate);
@@ -577,20 +475,10 @@ public final class GameBoostCommands {
             boolean targetProcessRunning,
             boolean autoDnd,
             String zenModeAfter,
-            boolean netBoost,
-            String wifiScanAfter,
-            String bleScanAfter,
-            String restrictBgAfter,
-            Set<String> whitelistedUidsAfter,
-            Collection<String> expectedWhitelistUids,
-            DnsPreset dnsPreset,
-            String dnsModeAfter,
-            String dnsSpecAfter,
             boolean quietBg,
-            int stoppedBgCount,
+            QuietResult quietResult,
             int keepAliveCount) {
         BoostProfile resolvedProfile = profile != null ? profile : BoostProfile.OFF;
-        DnsPreset resolvedDns = dnsPreset != null ? dnsPreset : DnsPreset.DEFAULT;
         int passed = 0;
         int warnings = 0;
         int failed = 0;
@@ -632,7 +520,10 @@ public final class GameBoostCommands {
         }
 
         if (autoDnd) {
-            if ("1".equals(zenModeAfter)) {
+            if ("2".equals(zenModeAfter) || "3".equals(zenModeAfter)) {
+                passed++;
+                lines.append("[OK] Preserved stricter Do Not Disturb\n");
+            } else if ("1".equals(zenModeAfter)) {
                 passed++;
                 lines.append("[OK] Do Not Disturb: Priority (zen_mode=1)\n");
             } else {
@@ -643,66 +534,11 @@ public final class GameBoostCommands {
             }
         }
 
-        if (netBoost) {
-            if ("0".equals(wifiScanAfter) && "0".equals(bleScanAfter)) {
-                passed++;
-                lines.append("[OK] Background scans locked OFF (Wi-Fi=0, BLE=0)\n");
-            } else {
-                warnings++;
-                lines.append("[WARN] Background scans: Wi-Fi=")
-                        .append(wifiScanAfter).append(", BLE=").append(bleScanAfter).append('\n');
-            }
-
-            boolean dataSaverOn = "true".equals(restrictBgAfter);
-            int missingUids = 0;
-            int expectedCount = 0;
-            if (expectedWhitelistUids != null) {
-                for (String uid : expectedWhitelistUids) {
-                    if (isValidNumericUid(uid)) {
-                        expectedCount++;
-                        if (whitelistedUidsAfter == null || !whitelistedUidsAfter.contains(uid.trim())) {
-                            missingUids++;
-                        }
-                    }
-                }
-            }
-            if (dataSaverOn && expectedCount > 0 && missingUids == 0 && whitelistedUidsAfter != null) {
-                passed++;
-                lines.append("[OK] Data Saver: ON (").append(expectedCount).append(" UID(s) whitelisted)\n");
-            } else if (!dataSaverOn) {
-                failed++;
-                lines.append("[FAIL] Data Saver: restrict-background=")
-                        .append(restrictBgAfter == null || restrictBgAfter.isEmpty() ? "unknown" : restrictBgAfter)
-                        .append('\n');
-            } else if (expectedCount == 0 || whitelistedUidsAfter == null) {
-                failed++;
-                lines.append("[FAIL] Data Saver: target or whitelist state unavailable\n");
-            } else {
-                failed++;
-                lines.append("[FAIL] Data Saver: ON, but ").append(missingUids)
-                        .append(" target/Keep-Alive UID(s) missing from whitelist\n");
-            }
-        }
-
-        if (resolvedDns != DnsPreset.DEFAULT) {
-            String expectedHost = resolvedDns == DnsPreset.CLOUDFLARE ? "one.one.one.one" : "dns.google";
-            if ("hostname".equalsIgnoreCase(dnsModeAfter) && expectedHost.equalsIgnoreCase(dnsSpecAfter)) {
-                passed++;
-                lines.append("[OK] Private DNS: ").append(expectedHost).append('\n');
-            } else {
-                failed++;
-                lines.append("[FAIL] Private DNS: mode=").append(dnsModeAfter)
-                        .append(", host=").append(dnsSpecAfter).append('\n');
-            }
-        }
-
-        if (quietBg && stoppedBgCount >= 0) {
-            passed++;
-            lines.append("[OK] Background apps quieted: ").append(stoppedBgCount);
-            if (keepAliveCount > 0) {
-                lines.append(" (Keep Alive selections: ").append(keepAliveCount).append(')');
-            }
-            lines.append('\n');
+        if (quietBg && quietResult != null) {
+            if (quietResult.status == QuietResult.Status.APPLIED) passed++;
+            else if (quietResult.status == QuietResult.Status.FAILED) failed++;
+            else warnings++;
+            lines.append(quietResult.summary()).append('\n');
         }
 
         boolean ok = failed == 0 && warnings == 0;
@@ -787,18 +623,6 @@ public final class GameBoostCommands {
         return uids;
     }
 
-    public static String parseRestrictBackgroundFlag(String netpolicyGetOutput) {
-        if (netpolicyGetOutput == null || netpolicyGetOutput.trim().isEmpty()) {
-            return "";
-        }
-        Matcher matcher = DATA_SAVER_OUTPUT_PATTERN.matcher(netpolicyGetOutput.trim());
-        if (!matcher.matches()) {
-            return "";
-        }
-        String state = matcher.group(1);
-        return "enabled".equalsIgnoreCase(state) || "true".equalsIgnoreCase(state) ? "true" : "false";
-    }
-
     public static String normalizeSettingValue(String rawSettingOutput) {
         if (rawSettingOutput == null) {
             return "";
@@ -868,83 +692,12 @@ public final class GameBoostCommands {
         if (pmListOutput == null || targetPkg == null || targetPkg.trim().isEmpty()) {
             return null;
         }
-        String expectedPrefix = "package:" + targetPkg.trim();
-        String[] lines = pmListOutput.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith(expectedPrefix)) {
-                Matcher matcher = UID_PATTERN.matcher(trimmed);
-                if (matcher.find()) {
-                    return matcher.group(1);
-                }
-            }
-        }
-        return null;
+        String pkg = targetPkg.trim();
+        return parsePackageUids(pmListOutput, Collections.singleton(pkg)).get(pkg);
     }
 
-    public static String parseWifiRadioSummary(String cmdWifiStatusOutput) {
-        if (cmdWifiStatusOutput == null || cmdWifiStatusOutput.trim().isEmpty()) {
-            return "Wi-Fi radio details unavailable.";
-        }
-        if (cmdWifiStatusOutput.contains("Wifi is not connected")
-                || cmdWifiStatusOutput.contains("not connected to any network")) {
-            return "Wi-Fi disconnected (using mobile data or offline).";
-        }
-        Matcher freqMatcher = FREQ_PATTERN.matcher(cmdWifiStatusOutput);
-        Matcher rssiMatcher = RSSI_PATTERN.matcher(cmdWifiStatusOutput);
-        Matcher linkMatcher = LINK_SPEED_PATTERN.matcher(cmdWifiStatusOutput);
-        Matcher txLinkMatcher = TX_LINK_PATTERN.matcher(cmdWifiStatusOutput);
-        Matcher txOkMatcher = TX_OK_PATTERN.matcher(cmdWifiStatusOutput);
-        Matcher txRetryMatcher = TX_RETRY_PATTERN.matcher(cmdWifiStatusOutput);
-
-        Integer freqMhz = freqMatcher.find() ? safeParseInt(freqMatcher.group(1)) : null;
-        Integer rssi = rssiMatcher.find() ? safeParseInt(rssiMatcher.group(1)) : null;
-        String linkSpeed = linkMatcher.find() ? linkMatcher.group(1) : null;
-        String txLinkSpeed = txLinkMatcher.find() ? txLinkMatcher.group(1) : null;
-        Long txOk = txOkMatcher.find() ? safeParseLong(txOkMatcher.group(1)) : null;
-        Long txRetried = txRetryMatcher.find() ? safeParseLong(txRetryMatcher.group(1)) : null;
-
-        if (freqMhz == null && rssi == null && linkSpeed == null && txLinkSpeed == null) {
-            return "Wi-Fi details unavailable.";
-        }
-
-        StringBuilder sb = new StringBuilder("Wi-Fi: ");
-        boolean first = true;
-        if (freqMhz != null) {
-            String band = freqMhz >= 5925 ? "6 GHz" : (freqMhz >= 4900 ? "5 GHz" : "2.4 GHz");
-            sb.append(band).append(" (").append(freqMhz).append(" MHz)");
-            first = false;
-        }
-        if (txLinkSpeed != null) {
-            if (!first) sb.append(", ");
-            sb.append("Tx ").append(txLinkSpeed);
-            first = false;
-        } else if (linkSpeed != null) {
-            if (!first) sb.append(", ");
-            sb.append(linkSpeed);
-            first = false;
-        }
-        if (rssi != null) {
-            if (!first) sb.append(", ");
-            sb.append("RSSI ").append(rssi).append(" dBm");
-            first = false;
-        }
-
-        long retryPct = -1;
-        if (txOk != null && txRetried != null && (txOk + txRetried) > 0) {
-            retryPct = Math.round((txRetried * 100.0) / (txOk + txRetried));
-            if (!first) sb.append(", ");
-            sb.append("TX retries ").append(retryPct).append('%');
-        }
-
-        if (retryPct >= 25) {
-            sb.append(" — High wireless interference/retries; switch to 5 GHz Wi-Fi or reduce router distance/obstacles.");
-        } else if (freqMhz != null && freqMhz < 4900) {
-            sb.append(" — 2.4 GHz is prone to channel interference; use 5 GHz Wi-Fi if your router supports it.");
-        } else if (rssi != null && rssi <= -72) {
-            sb.append(" — Weak signal; move closer to your router for steady ping.");
-        }
-        return sb.toString();
+    static boolean shouldEnablePriority(String zenMode) {
+        return "0".equals(zenMode);
     }
 
     public static CommandResult parseRawResult(String raw) {
@@ -962,66 +715,6 @@ public final class GameBoostCommands {
             }
         }
         return new CommandResult(-1, raw.trim());
-    }
-
-    public static String parseBatteryTempSummary(String dumpsysBatteryOutput) {
-        if (dumpsysBatteryOutput == null || dumpsysBatteryOutput.isEmpty()) {
-            return "Unavailable";
-        }
-        String[] lines = dumpsysBatteryOutput.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("temperature:")) {
-                String value = trimmed.substring("temperature:".length()).trim();
-                try {
-                    int tenths = Integer.parseInt(value);
-                    return String.format(Locale.US, "%.1f °C", tenths / 10.0);
-                } catch (NumberFormatException ignored) {
-                }
-            }
-        }
-        return "Unavailable";
-    }
-
-    public static String parseGfxInfoSummary(String dumpsysGfxOutput) {
-        if (dumpsysGfxOutput == null || dumpsysGfxOutput.trim().isEmpty()) {
-            return "No frame data yet (open MLBB briefly first).";
-        }
-        StringBuilder sb = new StringBuilder();
-        String[] lines = dumpsysGfxOutput.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("Total frames rendered:")
-                    || trimmed.startsWith("Janky frames:")
-                    || trimmed.startsWith("90th percentile:")
-                    || trimmed.startsWith("95th percentile:")
-                    || trimmed.startsWith("99th percentile:")) {
-                if (sb.length() > 0) {
-                    sb.append('\n');
-                }
-                sb.append(trimmed);
-            }
-        }
-        if (sb.length() == 0) {
-            return "No frame data yet (open MLBB briefly first).";
-        }
-        return sb.toString();
-    }
-
-    private static Integer safeParseInt(String digits) {
-        try {
-            return Integer.parseInt(digits);
-        } catch (NumberFormatException e) {
-            return null;
-        }
-    }
-
-    private static Long safeParseLong(String digits) {
-        try {
-            return Long.parseLong(digits);
-        } catch (NumberFormatException e) {
-            return null;
-        }
     }
 
     private static boolean isValidNumericUid(String uid) {

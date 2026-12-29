@@ -75,7 +75,9 @@ public class BoostAutoRestoreTrackerTest {
         assertEquals(
                 BoostAutoRestoreTracker.Decision.KEEP_BOOSTED,
                 tracker.evaluate(BoostAutoRestoreTracker.TargetPresence.UNKNOWN, 600_000L));
-        assertEquals(510_000L, tracker.getTargetAbsentSinceMs());
+        assertEquals(-1L, tracker.getTargetAbsentSinceMs());
+        assertEquals(BoostAutoRestoreTracker.Decision.KEEP_BOOSTED,
+                tracker.evaluate(BoostAutoRestoreTracker.TargetPresence.NOT_FOREGROUND, 601_000L));
     }
 
     @Test

@@ -30,7 +30,7 @@ public class BoostRestoreCompletionTest {
         assertEquals(2, calls.get());
         assertEquals(0, clearAttempts.get());
 
-        assertTrue(GameBoostCommands.finishRestore(commands, command -> ok(), this::clearSession).isSuccess());
+        assertTrue(GameBoostCommands.finishRestore(commands, this::restored, this::clearSession).isSuccess());
         assertEquals(1, clearAttempts.get());
     }
 
@@ -46,7 +46,7 @@ public class BoostRestoreCompletionTest {
     @Test
     public void failedSessionWriteDoesNotReportSuccessfulRestore() {
         GameBoostCommands.CommandResult failure = GameBoostCommands.finishRestore(commands,
-                command -> ok(), () -> false);
+                this::restored, () -> false);
         assertFalse(failure.isSuccess());
         assertTrue(failure.output.contains("Could not clear the saved Boost session"));
     }
@@ -56,7 +56,8 @@ public class BoostRestoreCompletionTest {
         return true;
     }
 
-    private static GameBoostCommands.CommandResult ok() {
-        return new GameBoostCommands.CommandResult(0, "");
+    private GameBoostCommands.CommandResult restored(String[] command) {
+        // A successful retry sees the saved "none" setting on readback.
+        return new GameBoostCommands.CommandResult(0, "get".equals(command[1]) ? "2" : "");
     }
 }

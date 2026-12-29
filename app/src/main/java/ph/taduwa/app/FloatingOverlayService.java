@@ -51,6 +51,11 @@ public class FloatingOverlayService extends Service {
         });
     }
 
+    static void updatePaused(boolean paused) {
+        FloatingOverlayService live = activeInstance;
+        if (live != null) live.handleOverlayAction(ACTION_UPDATE_PAUSED, paused, false);
+    }
+
     public static void updateBoostActive(Context context, boolean boostActive) {
         MAIN_HANDLER.post(() -> {
             FloatingOverlayService instance = activeInstance;

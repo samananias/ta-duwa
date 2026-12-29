@@ -51,27 +51,12 @@ public class OverlayConsentActivity extends Activity {
                 audioMode = SmartRecordingProfileSelector.AudioMode.MUTE;
             }
 
-            DeviceReadinessDiagnostics.ReadinessReport report =
-                    DeviceReadinessDiagnostics.collect(this, preset.preferLandscape);
-            SmartRecordingProfileSelector.RecordingProfile profile =
-                    SmartRecordingProfileSelector.selectProfile(
-                            preset.recordingMode,
-                            report.snapshot,
-                            new SmartRecordingProfileSelector.AndroidAvcEncoderChecker());
-
-            Intent startIntent = new Intent(this, ScreenRecordingService.class);
-            startIntent.setAction(ScreenRecordingService.ACTION_START);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, resultCode);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, data);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_WIDTH, profile.width);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_HEIGHT, profile.height);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_FPS, profile.fps);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_BITRATE, profile.bitrateBps);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_BASELINE, profile.preferBaselineProfile);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_AUDIO_MODE, audioMode.name());
-            startIntent.putExtra(ScreenRecordingService.EXTRA_CODEC_NAME, profile.inspectedCodecName);
-            startIntent.putExtra(ScreenRecordingService.EXTRA_SHOW_POP_ICON, true);
-            startForegroundService(startIntent);
+            try {
+                startForegroundService(RecordingRequest.create(this, resultCode, data, preset, audioMode, true));
+            } catch (RuntimeException ex) {
+                android.widget.Toast.makeText(this, R.string.recording_start_failed,
+                        android.widget.Toast.LENGTH_SHORT).show();
+            }
         }
         finishSilently();
     }

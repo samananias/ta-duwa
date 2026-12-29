@@ -19,13 +19,9 @@ import android.os.Looper;
 import android.os.RemoteException;
 import android.os.SystemClock;
 import android.util.Log;
-import android.widget.Toast;
 
-import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.Collections;
 import java.util.HashSet;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -38,7 +34,6 @@ import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.function.BooleanSupplier;
 
 import rikka.shizuku.Shizuku;
 
@@ -49,6 +44,7 @@ import rikka.shizuku.Shizuku;
  */
 public final class ShizukuBoostManager {
 
+    static final String ACTION_QUICK_RESTORE = "ph.taduwa.app.action.QUICK_RESTORE_BOOST";
     private static final int REQUEST_SHIZUKU_PERMISSION = 4101;
     private static final String PREFS_NAME = "taduwa_game_boost_prefs";
 
@@ -81,7 +77,7 @@ public final class ShizukuBoostManager {
 
     private static final String BOOST_CHANNEL_ID = "taduwa_boost_channel";
     private static final int BOOST_NOTIFICATION_ID = 3002;
-    private static final long PRE_LAUNCH_TIMEOUT_MS = 4000L;
+    static final long PRE_LAUNCH_TIMEOUT_MS = 4000L;
     private static final String SHIZUKU_RELEASES_URL = "https://github.com/RikkaApps/Shizuku/releases";
 
     private final Map<String, String> lastLaunchReports = new ConcurrentHashMap<>();
@@ -128,7 +124,27 @@ public final class ShizukuBoostManager {
     private volatile boolean bindingInProgress = false;
     private volatile boolean listenersRegistered = false;
     private volatile ShizukuState currentState = ShizukuState.NOT_INSTALLED;
-    private volatile String cachedTargetUid = null;
+    private volatile String cachedTargetUid;
+    private volatile boolean monitorUnavailable;
+    private long lastObservationMs;
+    private final AtomicBoolean compiling = new AtomicBoolean();
+    private final AtomicBoolean launching = new AtomicBoolean();
+    private static final String LAST_OUTCOME = "last_launch_outcome";
+
+    boolean isMonitorUnavailable() {
+        return isBoostActive() && isAutoRestoreEnabled() && !isRestorePending()
+                && (monitorUnavailable || requireService() == null);
+    }
+
+    String consumeOutcome() {
+        String message = prefs().getString(LAST_OUTCOME, "");
+        if (!message.isEmpty()) prefs().edit().remove(LAST_OUTCOME).apply();
+        return message;
+    }
+
+    private void saveOutcome(String message) {
+        prefs().edit().putString(LAST_OUTCOME, message).apply();
+    }
 
     private final Shizuku.OnBinderReceivedListener binderReceivedListener = () -> {
         bindUserServiceIfPermitted();
@@ -154,6 +170,7 @@ public final class ShizukuBoostManager {
         @Override
         public void onServiceConnected(ComponentName name, IBinder binder) {
             bindingInProgress = false;
+            cachedTargetUid = null;
             if (binder != null && binder.isBinderAlive()) {
                 userService = IShizukuBoostService.Stub.asInterface(binder);
             } else {
@@ -418,20 +435,6 @@ public final class ShizukuBoostManager {
                         .append(cfgRes.isSuccess() ? collapseLines(cfgRes.output) : "EXIT=" + cfgRes.exitCode + " " + firstLine(cfgRes.output))
                         .append('\n');
 
-                report.append(collectNetworkSummaryText(svc)).append('\n');
-
-                GameBoostCommands.CommandResult battRes = exec(svc, new String[] { "dumpsys", "battery" }, 8);
-                report.append("Battery temp: ")
-                        .append(battRes.isSuccess()
-                                ? GameBoostCommands.parseBatteryTempSummary(battRes.output)
-                                : "EXIT=" + battRes.exitCode)
-                        .append('\n');
-
-                GameBoostCommands.CommandResult gfxRes = exec(
-                        svc, new String[] { "dumpsys", "gfxinfo", preset.packageName }, 8);
-                report.append(preset.displayName).append(" gfxinfo: ").append(
-                        gfxRes.isSuccess() ? GameBoostCommands.parseGfxInfoSummary(gfxRes.output) : "EXIT=" + gfxRes.exitCode);
-
                 postResult(callback, true, report.toString());
             } catch (RemoteException e) {
                 postResult(callback, false, "Binder error: " + e.getMessage());
@@ -450,13 +453,12 @@ public final class ShizukuBoostManager {
                 return;
             }
             try {
-                ApplyExecutionResult res = applyBoostCore(svc, preset, keepAlive, null);
+                ApplyExecutionResult res = applyBoostCore(svc, preset, null);
                 GameBoostCommands.BoostVerificationReport verification = verifyBoostState(
                         svc,
                         preset,
                         res.gameModeOk,
-                        res.desiredWhitelistUids,
-                        res.stoppedBgCount,
+                        res.quietResult,
                         keepAlive.size());
                 String fullOutput = res.log + "\n\n" + verification.formattedReport;
                 postResult(callback, verification.verifiedOk, fullOutput);
@@ -485,8 +487,7 @@ public final class ShizukuBoostManager {
                         svc,
                         preset,
                         !"".equals(prefs().getString(KEY_BASE_GAME_MODE, null)),
-                        new ArrayList<>(prefs().getStringSet(KEY_EXPECTED_UIDS, Collections.emptySet())),
-                        -1,
+                        null,
                         0);
                 postVerificationResult(targetPkg, sessionId, callback, report.verifiedOk,
                         preset.displayName + "\n" + report.formattedReport);
@@ -521,75 +522,61 @@ public final class ShizukuBoostManager {
         return lastLaunchReports.get(targetPkg);
     }
 
-    public void applyPreLaunchBoostIfEnabled(String targetPkg, String source, Runnable onReadyToLaunch) {
+    void applyPreLaunchBoostIfEnabled(String targetPkg, String source, BoostLaunchWindow window, Runnable ready) {
         final GamePreset requested = resolveTargetPreset(targetPkg);
-        boolean switchSession = isBoostActive() && !requested.packageName.equals(getBoostedPackage());
-        if (!switchSession && (!requested.shouldAutoApplyBoostOnLaunch() || requireService() == null)) {
+        boolean switching = isBoostActive() && !requested.packageName.equals(getBoostedPackage());
+        if (!switching && !requested.shouldAutoApplyBoostOnLaunch()) {
             saveLaunchReport(requested, source, launchSkipReason(requested));
-            if (requested.shouldAutoApplyBoostOnLaunch()) {
-                showLaunchIssue(R.string.boost_launch_shizuku_unavailable);
-            }
-            onReadyToLaunch.run();
+            ready.run();
             return;
         }
-
-        final Set<String> keepAlive = getKeepAlivePackages();
-        final BoostLaunchGate gate = new BoostLaunchGate(SystemClock::elapsedRealtime, PRE_LAUNCH_TIMEOUT_MS);
-        final Runnable timeoutFallback = () -> {
-            if (gate.finishOnTimeout()) {
-                saveLaunchReport(requested, source, appContext.getString(R.string.boost_launch_timeout));
-                showLaunchIssue(R.string.boost_prelaunch_incomplete);
-                onReadyToLaunch.run();
-            }
-        };
-        mainHandler.postDelayed(timeoutFallback, PRE_LAUNCH_TIMEOUT_MS);
-
+        if (compiling.get() || !launching.compareAndSet(false, true)) {
+            saveLaunchReport(requested, source, "Boost skipped. Shizuku is busy.");
+            ready.run();
+            return;
+        }
         executor.execute(() -> {
             GamePreset preset = requested;
             String detail;
             int issue = 0;
             try {
-                if (!gate.canApply()) throw new IllegalStateException("Deadline expired before apply.");
+                if (!window.canStart()) throw new IllegalStateException("Deadline expired before apply.");
                 preset = resolveTargetPreset(requested.packageName);
                 IShizukuBoostService svc = requireService();
                 if (svc == null) {
                     if (isBoostActive() && !preset.packageName.equals(getBoostedPackage())
-                            && gate.beginMutation()) {
+                            && window.beginMutation()) {
                         markRestorePending();
                         refreshBoostNotification();
                     }
                     detail = launchSkipReason(preset);
                     issue = R.string.boost_launch_shizuku_unavailable;
                 } else if (preset.shouldAutoApplyBoostOnLaunch()) {
-                    ApplyExecutionResult applied = applyBoostCore(svc, preset, keepAlive, gate);
-                    detail = applied.log;
+                    ApplyExecutionResult applied = applyBoostCore(svc, preset, window);
+                    detail = applied.log + (applied.quietResult == null ? "" : "\n" + applied.quietResult.summary());
                     if (!applied.gameModeOk) issue = R.string.boost_launch_game_mode_skipped;
                 } else {
                     if (isBoostActive() && !preset.packageName.equals(getBoostedPackage())) {
-                        if (!gate.beginMutation()) throw new IllegalStateException("Deadline expired before restore.");
+                        if (!window.beginMutation()) throw new IllegalStateException("Deadline expired before restore.");
                         GameBoostCommands.CommandResult result = restoreSessionInternal(svc, false);
                         if (!result.isSuccess()) throw new IllegalStateException(result.output);
                     }
                     detail = launchSkipReason(preset);
                 }
             } catch (RemoteException | IllegalStateException e) {
-                detail = (gate.timedOutBeforeCommit()
+                detail = (window.timedOutBeforeCommit()
                         ? appContext.getString(R.string.boost_launch_timeout) + "\n" : "")
                         + appContext.getString(R.string.boost_launch_failed, e.getMessage());
                 issue = R.string.boost_prelaunch_incomplete;
+            } finally {
+                launching.set(false);
+                mainHandler.post(ready);
             }
-            final boolean pending = isRestorePending();
-            final GamePreset reportPreset = preset;
-            final String report = pending ? appContext.getString(R.string.boost_restore_pending) + "\n" + detail : detail;
-            final int message = pending ? R.string.boost_restore_pending : issue;
-            mainHandler.post(() -> {
-                mainHandler.removeCallbacks(timeoutFallback);
-                if (gate.finish()) {
-                    saveLaunchReport(reportPreset, source, report);
-                    if (message != 0) showLaunchIssue(message);
-                    onReadyToLaunch.run();
-                }
-            });
+            boolean pending = isRestorePending();
+            saveLaunchReport(preset, source, pending
+                    ? appContext.getString(R.string.boost_restore_pending) + "\n" + detail : detail);
+            if (pending || issue != 0) saveOutcome(appContext.getString(
+                    pending ? R.string.boost_restore_pending : issue));
         });
     }
 
@@ -606,10 +593,6 @@ public final class ShizukuBoostManager {
         }
         lastLaunchReports.put(preset.packageName, appContext.getString(R.string.boost_launch_report,
                 preset.displayName, source, preset.boostProfile.name(), detail));
-    }
-
-    private void showLaunchIssue(int message) {
-        Toast.makeText(appContext, message, Toast.LENGTH_SHORT).show();
     }
 
     public void restoreSessionTweaks(ResultCallback callback) {
@@ -677,54 +660,26 @@ public final class ShizukuBoostManager {
 
 
     public void compileGameForSpeed(String targetPkg, ResultCallback callback) {
+        if (isBoostActive() || launching.get() || ScreenRecordingService.isCaptureBusy()
+                || !compiling.compareAndSet(false, true)) {
+            postResult(callback, false, "Finish your current session first.");
+            return;
+        }
         final GamePreset preset = resolveTargetPreset(targetPkg);
         executor.execute(() -> {
-            IShizukuBoostService svc = requireService();
-            if (svc == null) {
-                postResult(callback, false, "Shizuku service is not ready yet.");
-                return;
-            }
             try {
-                String[] cmd = GameBoostCommands.buildCompileSpeedCommand(preset.packageName);
-                GameBoostCommands.CommandResult res = exec(svc, cmd, 90);
-                postResult(callback, res.isSuccess(),
-                        (res.isSuccess()
-                                ? preset.displayName + " compiled with ART speed filter:\n"
-                                : "EXIT=" + res.exitCode + "\n")
-                                + res.output);
+                IShizukuBoostService svc = requireService();
+                if (svc == null || isBoostActive() || launching.get() || ScreenRecordingService.isCaptureBusy()) {
+                    postResult(callback, false, "Maintenance unavailable during a session or without Shizuku.");
+                    return;
+                }
+                GameBoostCommands.CommandResult res = exec(svc,
+                        GameBoostCommands.buildCompileSpeedCommand(preset.packageName), 90);
+                postResult(callback, res.isSuccess(), res.output);
             } catch (RemoteException e) {
                 postResult(callback, false, "Binder error: " + e.getMessage());
-            }
-        });
-    }
-
-
-    public void readLiveTelemetry(String targetPkg, ResultCallback callback) {
-        final GamePreset preset = resolveTargetPreset(targetPkg);
-        executor.execute(() -> {
-            IShizukuBoostService svc = requireService();
-            if (svc == null) {
-                postResult(callback, false, "Shizuku service is not ready yet.");
-                return;
-            }
-            try {
-                GameBoostCommands.CommandResult batt = exec(svc, new String[] { "dumpsys", "battery" }, 8);
-                GameBoostCommands.CommandResult gfx = exec(
-                        svc, new String[] { "dumpsys", "gfxinfo", preset.packageName }, 8);
-                GameBoostCommands.CommandResult modes = exec(
-                        svc, new String[] { "cmd", "game", "list-modes", preset.packageName }, 8);
-                GameBoostCommands.CommandResult configs = exec(
-                        svc, new String[] { "cmd", "game", "list-configs", preset.packageName }, 8);
-
-                String summary = "Target: " + preset.displayName + " (" + preset.packageName + ")"
-                        + "\nBattery temp: " + GameBoostCommands.parseBatteryTempSummary(batt.output)
-                        + "\ncmd game list-modes: " + (modes.isSuccess() ? modes.output : "EXIT=" + modes.exitCode)
-                        + "\ncmd game list-configs: " + (configs.isSuccess() ? collapseLines(configs.output) : "EXIT=" + configs.exitCode)
-                        + "\n" + collectNetworkSummaryText(svc)
-                        + "\n" + GameBoostCommands.parseGfxInfoSummary(gfx.output);
-                postResult(callback, true, summary);
-            } catch (RemoteException e) {
-                postResult(callback, false, "Binder error: " + e.getMessage());
+            } finally {
+                compiling.set(false);
             }
         });
     }
@@ -741,34 +696,30 @@ public final class ShizukuBoostManager {
     private static final class ApplyExecutionResult {
         final String log;
         final boolean gameModeOk;
-        final List<String> desiredWhitelistUids;
-        final int stoppedBgCount;
+        final QuietResult quietResult;
 
         ApplyExecutionResult(
                 String log,
                 boolean gameModeOk,
-                List<String> desiredWhitelistUids,
-                int stoppedBgCount) {
+                QuietResult quietResult) {
             this.log = log;
             this.gameModeOk = gameModeOk;
-            this.desiredWhitelistUids = desiredWhitelistUids;
-            this.stoppedBgCount = stoppedBgCount;
+            this.quietResult = quietResult;
         }
     }
 
     private ApplyExecutionResult applyBoostCore(
             IShizukuBoostService svc,
             GamePreset preset,
-            Set<String> keepAlive,
-            BoostLaunchGate gate) throws RemoteException {
-        BooleanSupplier canStart = () -> gate == null || gate.canApply();
+            BoostLaunchWindow window) throws RemoteException {
         StringBuilder log = new StringBuilder("Target: ")
                 .append(preset.displayName).append(" (").append(preset.packageName).append(")\n");
         if (!GameHubStore.getInstance(appContext).isPackageInstalled(preset.packageName)) {
             throw new IllegalStateException("The selected game is unavailable.");
         }
+        if (window != null && !window.canStart()) throw new IllegalStateException("Launch timed out");
         if (isBoostActive()) {
-            if (gate != null && !gate.beginMutation()) {
+            if (window != null && !window.beginMutation()) {
                 throw new IllegalStateException("Deadline expired before restore.");
             }
             GameBoostCommands.CommandResult restore = restoreSessionInternal(svc, false);
@@ -785,12 +736,10 @@ public final class ShizukuBoostManager {
         String gameMode = "";
         String gameOverlay = "";
         if (!gameCommands.isEmpty()) {
-            GameBoostCommands.CommandResult modeResult = exec(
-                    svc, new String[] { "cmd", "game", "list-modes", preset.packageName }, 6);
+            GameBoostCommands.CommandResult modeResult = optionalCommand(svc, window, new String[] { "cmd", "game", "list-modes", preset.packageName }, 6);
             gameMode = modeResult.isSuccess() ? GameBoostCommands.parseCurrentGameMode(modeResult.output) : "";
             if (!gameMode.isEmpty()) {
-                GameBoostCommands.CommandResult overlayResult = exec(
-                        svc, new String[] { "device_config", "get", "game_overlay", preset.packageName }, 6);
+                GameBoostCommands.CommandResult overlayResult = optionalCommand(svc, window, new String[] { "device_config", "get", "game_overlay", preset.packageName }, 6);
                 gameOverlay = overlayResult.isSuccess() ? singleLine(overlayResult.output) : "";
             }
             if (gameMode.isEmpty() || gameOverlay.isEmpty()) {
@@ -801,55 +750,27 @@ public final class ShizukuBoostManager {
             }
         }
 
-        Set<String> desiredUids = new LinkedHashSet<>();
-        Set<String> addedUids = new LinkedHashSet<>();
-        if (preset.networkBoost) {
-            Set<String> existingUids = readWhitelist(svc);
-            Set<String> requiredPackages = new LinkedHashSet<>(keepAlive);
-            requiredPackages.add(preset.packageName);
-            GameBoostCommands.CommandResult uidResult = exec(
-                    svc, new String[] { "pm", "list", "packages", "-U", "--user", "current" }, 10);
-            Map<String, String> resolvedUids = GameBoostCommands.parsePackageUids(
-                    uidResult.isSuccess() ? uidResult.output : "", requiredPackages);
-            if (existingUids == null || !resolvedUids.containsKey(preset.packageName)) {
-                throw new IllegalStateException("Data Saver baseline or the target game UID is unavailable.");
-            }
-            desiredUids.addAll(resolvedUids.values());
-            GameBoostCommands.CommandResult denyList = exec(
-                    svc, new String[] { "cmd", "netpolicy", "list", "restrict-background-blacklist" }, 6);
-            Set<String> denied = denyList.isSuccess() ? GameBoostCommands.readWhitelistedUids(denyList.output) : null;
-            if (denied == null || !Collections.disjoint(desiredUids, denied)) {
-                throw new IllegalStateException("Could not preserve existing Data Saver restrictions for the requested apps.");
-            }
-            addedUids.addAll(desiredUids);
-            addedUids.removeAll(existingUids);
-        }
-
-        boolean hasPersistentChanges = !gameCommands.isEmpty() || preset.autoDnd || preset.networkBoost
-                || preset.dnsPreset != GameBoostCommands.DnsPreset.DEFAULT;
+        GameBoostCommands.BaselineSnapshot baseline = captureBaseline(svc, preset, window);
+        boolean hasPersistentChanges = !gameCommands.isEmpty() || baseline.touchedDnd;
+        if (preset.autoDnd && !baseline.touchedDnd) log.append("Existing DND preserved.\n");
         boolean gameModeOk = preset.boostProfile == GameBoostCommands.BoostProfile.OFF
                 || !gameCommands.isEmpty();
         if (hasPersistentChanges) {
-            GameBoostCommands.BaselineSnapshot baseline = captureBaseline(svc, preset, addedUids);
-            if (gate != null && !gate.beginMutation()) {
+            if (window != null && (window.timeoutSeconds(8) < 2 || !window.beginMutation())) {
                 throw new IllegalStateException("Pre-launch Boost timed out before any changes were made.");
             }
-            persistBoostSession(preset, baseline, gameMode, gameOverlay, desiredUids);
+            persistBoostSession(preset, baseline, gameMode, gameOverlay);
             try {
-                if (!gameCommands.isEmpty() && !runCommands(svc, gameCommands, log, canStart)) {
+                if (!gameCommands.isEmpty() && !runCommands(svc, gameCommands, log, window)) {
                     List<String[]> fallback = GameBoostCommands.buildFallbackProfileCommands(
                             preset.boostProfile, preset.packageName, Build.VERSION.SDK_INT);
                     gameModeOk = !fallback.isEmpty()
-                            && runCommands(svc, fallback, log, canStart);
+                            && runCommands(svc, fallback, log, window);
                 }
-                boolean globalsOk = (!preset.autoDnd || runCommands(svc, Collections.singletonList(
-                        GameBoostCommands.buildDndCommand(true)), log, canStart))
-                        && (!preset.networkBoost || runCommands(
-                                svc, GameBoostCommands.buildNetworkBoostCommandsForUids(true, addedUids), log, canStart))
-                        && (preset.dnsPreset == GameBoostCommands.DnsPreset.DEFAULT
-                                || runCommands(svc, GameBoostCommands.buildDnsCommands(preset.dnsPreset), log, canStart));
+                boolean globalsOk = (!baseline.touchedDnd || runCommands(svc, Collections.singletonList(
+                        GameBoostCommands.buildDndCommand(true)), log, window));
                 if (!globalsOk || (!gameCommands.isEmpty() && !gameModeOk)
-                        || (gate != null && !gate.reserveCommit())) {
+                        || (window != null && !window.reserveCommit())) {
                     throw new IllegalStateException("Apply did not complete.\n" + log);
                 }
                 if (!prefs().edit().putBoolean(KEY_RESTORE_PENDING, false).commit()) {
@@ -871,37 +792,35 @@ public final class ShizukuBoostManager {
             }
         }
 
-        int stoppedCount = 0;
-        if (preset.quietBg && canStart.getAsBoolean()) {
-            try {
-                stoppedCount = stopCuratedBackgroundApps(svc, keepAlive, preset.packageName, gate);
-            } catch (RemoteException e) {
-                if (gate == null) throw e;
-                stoppedCount = -1;
-                log.append("Quiet Background Apps could not finish.\n");
-            }
-            if (stoppedCount >= 0) {
-                log.append("Background apps quieted: ").append(stoppedCount);
-                if (!canStart.getAsBoolean()) log.append(" (deadline reached)");
-                log.append('\n');
-            }
-        } else if (preset.quietBg) {
-            log.append("Quiet Background Apps skipped: launch deadline reached.\n");
+        QuietResult quiet = null;
+        if (preset.quietBg) {
+            quiet = QuietResult.run(preset.closePackages, appContext.getPackageName(), preset.packageName,
+                    this::getKeepAlivePackages, () -> window == null || window.timeoutSeconds(6) >= 2,
+                    cmd -> {
+                        if (window != null && "am".equals(cmd[0]) && !window.beginMutation()) {
+                            return new GameBoostCommands.CommandResult(QuietResult.DEADLINE_SKIPPED, "");
+                        }
+                        return optionalCommand(svc, window, cmd, 6);
+                    });
         }
-        if (gate != null && gameModeOk && preset.boostProfile != GameBoostCommands.BoostProfile.OFF) {
-            log.append("Game Mode readback: not checked. Use Verify Active Boost.\n");
-        }
-        return new ApplyExecutionResult(log.toString().trim(), gameModeOk, new ArrayList<>(desiredUids), stoppedCount);
+        return new ApplyExecutionResult(log.toString().trim(), gameModeOk, quiet);
+    }
+
+    private static GameBoostCommands.CommandResult optionalCommand(IShizukuBoostService svc,
+            BoostLaunchWindow window, String[] command, int seconds) throws RemoteException {
+        int timeout = window == null ? seconds : window.timeoutSeconds(seconds);
+        if (timeout < 2) return new GameBoostCommands.CommandResult(QuietResult.DEADLINE_SKIPPED, "Launch deadline reached");
+        return exec(svc, command, timeout);
     }
 
     private boolean runCommands(IShizukuBoostService svc, List<String[]> commands, StringBuilder log,
-            BooleanSupplier canContinue) throws RemoteException {
+            BoostLaunchWindow window) throws RemoteException {
         for (String[] command : commands) {
-            if (!canContinue.getAsBoolean()) {
+            if (window != null && !window.canStart()) {
                 log.append("Pre-launch Boost timed out.\n");
                 return false;
             }
-            GameBoostCommands.CommandResult result = exec(svc, command, 8);
+            GameBoostCommands.CommandResult result = optionalCommand(svc, window, command, 8);
             log.append(joinCmd(command)).append(" -> ")
                     .append(result.isSuccess() ? "OK" : "EXIT=" + result.exitCode + " " + firstLine(result.output))
                     .append('\n');
@@ -917,8 +836,7 @@ public final class ShizukuBoostManager {
             IShizukuBoostService svc,
             GamePreset preset,
             boolean gameModeAppliedOk,
-            List<String> expectedWhitelistUids,
-            int stoppedBgCount,
+            QuietResult quietResult,
             int keepAliveCount) throws RemoteException {
         GameBoostCommands.CommandResult modesRes = Build.VERSION.SDK_INT >= 31
                 ? exec(svc, new String[] { "cmd", "game", "list-modes", preset.packageName }, 6)
@@ -934,25 +852,12 @@ public final class ShizukuBoostManager {
                     svc, new String[] { "cmd", "activity", "get-uid-state", targetUid }, 5);
             BoostAutoRestoreTracker.TargetPresence presence =
                     GameBoostCommands.parseUidForegroundState(uidStateRes);
-            targetRunning = presence == BoostAutoRestoreTracker.TargetPresence.FOREGROUND;
+            targetRunning = presence != BoostAutoRestoreTracker.TargetPresence.UNKNOWN
+                    && !uidStateRes.output.contains("NONEXISTENT");
         }
 
         GameBoostCommands.CommandResult zenRes = exec(
                 svc, new String[] { "settings", "get", "global", "zen_mode" }, 5);
-        GameBoostCommands.CommandResult wifiScanRes = exec(
-                svc, new String[] { "settings", "get", "global", "wifi_scan_always_enabled" }, 5);
-        GameBoostCommands.CommandResult bleScanRes = exec(
-                svc, new String[] { "settings", "get", "global", "ble_scan_always_enabled" }, 5);
-        GameBoostCommands.CommandResult restrictBgRes = exec(
-                svc, new String[] { "cmd", "netpolicy", "get", "restrict-background" }, 5);
-        GameBoostCommands.CommandResult wlRes = exec(
-                svc, new String[] { "cmd", "netpolicy", "list", "restrict-background-whitelist" }, 5);
-        GameBoostCommands.CommandResult dnsModeRes = exec(
-                svc, new String[] { "settings", "get", "global", "private_dns_mode" }, 5);
-        GameBoostCommands.CommandResult dnsSpecRes = exec(
-                svc, new String[] { "settings", "get", "global", "private_dns_specifier" }, 5);
-
-        Set<String> wlAfter = wlRes.isSuccess() ? GameBoostCommands.readWhitelistedUids(wlRes.output) : null;
 
         return GameBoostCommands.buildBoostVerificationReport(
                 preset.boostProfile,
@@ -963,17 +868,8 @@ public final class ShizukuBoostManager {
                 targetRunning,
                 preset.autoDnd,
                 verifiedSetting(zenRes),
-                preset.networkBoost,
-                verifiedSetting(wifiScanRes),
-                verifiedSetting(bleScanRes),
-                restrictBgRes.isSuccess() ? GameBoostCommands.parseRestrictBackgroundFlag(restrictBgRes.output) : "",
-                wlAfter,
-                expectedWhitelistUids,
-                preset.dnsPreset,
-                verifiedSetting(dnsModeRes),
-                verifiedSetting(dnsSpecRes),
                 preset.quietBg,
-                stoppedBgCount,
+                quietResult,
                 keepAliveCount);
     }
 
@@ -1007,60 +903,27 @@ public final class ShizukuBoostManager {
         } finally {
             publishSessionState();
         }
-        if (result.isSuccess() && autoTriggered) {
-            mainHandler.post(() -> Toast.makeText(
-                    appContext, R.string.boost_auto_restored_toast, Toast.LENGTH_SHORT).show());
+        if (result.output.contains("Preserved newer DND")) {
+            saveOutcome("Boost ended. Your newer Do Not Disturb choice was kept.");
+        } else if (result.isSuccess() && autoTriggered) {
+            saveOutcome(appContext.getString(R.string.boost_auto_restored_toast));
         }
         return result;
     }
 
     private GameBoostCommands.BaselineSnapshot captureBaseline(
-            IShizukuBoostService svc, GamePreset preset, Set<String> addedUids) throws RemoteException {
-        boolean touchDnd = preset.autoDnd;
-        boolean touchNet = preset.networkBoost;
-        boolean touchDns = preset.dnsPreset != GameBoostCommands.DnsPreset.DEFAULT;
-        String wifi = touchNet ? readGlobalSetting(svc, "wifi_scan_always_enabled", "0", "1", "null") : "";
-        String ble = touchNet ? readGlobalSetting(svc, "ble_scan_always_enabled", "0", "1", "null") : "";
-        String dnd = touchDnd ? readGlobalSetting(svc, "zen_mode", "0", "1", "2", "3") : "";
-        String dnsMode = touchDns
-                ? readGlobalSetting(svc, "private_dns_mode", "off", "opportunistic", "hostname", "null") : "";
-        String dnsHost = touchDns ? readGlobalSetting(svc, "private_dns_specifier") : "";
-        if ("hostname".equals(dnsMode) && "null".equals(dnsHost)) {
-            throw new IllegalStateException("Could not read the configured Private DNS hostname.");
-        }
-        String restrictBackground = "";
-        if (touchNet) {
-            GameBoostCommands.CommandResult result = exec(
-                    svc, new String[] { "cmd", "netpolicy", "get", "restrict-background" }, 6);
-            restrictBackground = result.isSuccess()
-                    ? GameBoostCommands.parseRestrictBackgroundFlag(result.output) : "";
-            if (restrictBackground.isEmpty()) {
-                throw new IllegalStateException("Could not read the current Data Saver setting.");
-            }
-        }
-        return new GameBoostCommands.BaselineSnapshot(
-                wifi, ble, restrictBackground, dnd, dnsMode, dnsHost, addedUids, touchDnd, touchNet, touchDns);
-    }
-
-    private String readGlobalSetting(IShizukuBoostService svc, String key, String... allowed)
-            throws RemoteException {
-        GameBoostCommands.CommandResult result = exec(svc, new String[] { "settings", "get", "global", key }, 6);
-        String value = result.isSuccess() ? singleLine(result.output) : "";
-        if (value.isEmpty() || (allowed.length > 0 && !Arrays.asList(allowed).contains(value))) {
-            throw new IllegalStateException("Could not read the current " + key + " setting.");
-        }
-        return value;
+            IShizukuBoostService svc, GamePreset preset, BoostLaunchWindow window) throws RemoteException {
+        if (!preset.autoDnd) return new GameBoostCommands.BaselineSnapshot("", false);
+        GameBoostCommands.CommandResult result = optionalCommand(svc, window,
+                new String[] { "settings", "get", "global", "zen_mode" }, 6);
+        String zen = result.isSuccess() ? singleLine(result.output) : "";
+        if (!zen.matches("[0-3]")) throw new IllegalStateException("Could not read DND");
+        return new GameBoostCommands.BaselineSnapshot(zen, GameBoostCommands.shouldEnablePriority(zen));
     }
 
     private static String singleLine(String output) {
         String value = output.trim();
         return value.indexOf('\n') < 0 && value.indexOf('\r') < 0 ? value : "";
-    }
-
-    private Set<String> readWhitelist(IShizukuBoostService svc) throws RemoteException {
-        GameBoostCommands.CommandResult result = exec(
-                svc, new String[] { "cmd", "netpolicy", "list", "restrict-background-whitelist" }, 6);
-        return result.isSuccess() ? GameBoostCommands.readWhitelistedUids(result.output) : null;
     }
 
     private void markRestorePending() {
@@ -1107,21 +970,20 @@ public final class ShizukuBoostManager {
 
     private void persistBoostSession(
             GamePreset preset, GameBoostCommands.BaselineSnapshot baseline, String gameMode,
-            String gameOverlay, Set<String> expectedUids) {
+            String gameOverlay) {
         // A process death during apply leaves a durable record of the settings to restore.
         cachedTargetUid = null;
+        lastObservationMs = SystemClock.elapsedRealtime();
+        monitorUnavailable = false;
         if (!prefs().edit()
                 .putBoolean(KEY_BASE_VALID, true)
                 .putString(KEY_BASE_WIFI_SCAN, baseline.wifiScanAlways)
                 .putString(KEY_BASE_BLE_SCAN, baseline.bleScanAlways)
                 .putString(KEY_BASE_RESTRICT_BG, baseline.restrictBackground)
                 .putString(KEY_BASE_ZEN_MODE, baseline.zenMode)
-                .putString(KEY_BASE_DNS_MODE, baseline.privateDnsMode)
-                .putString(KEY_BASE_DNS_SPEC, baseline.privateDnsSpecifier)
                 .putStringSet(KEY_BASE_ADDED_UIDS, baseline.addedWhitelistUids)
                 .putBoolean(KEY_BASE_TOUCHED_DND, baseline.touchedDnd)
                 .putBoolean(KEY_BASE_TOUCHED_NET, baseline.touchedNetwork)
-                .putBoolean(KEY_BASE_TOUCHED_DNS, baseline.touchedDns)
                 .putString(KEY_BASE_GAME_MODE, gameMode)
                 .putString(KEY_BASE_GAME_OVERLAY, gameOverlay)
                 .putBoolean(KEY_BOOST_ACTIVE, true)
@@ -1130,7 +992,6 @@ public final class ShizukuBoostManager {
                 .putString(KEY_BOOST_SESSION_ID, UUID.randomUUID().toString())
                 .putString(KEY_BOOSTED_LABEL, preset.displayName)
                 .putString(KEY_APPLIED_PRESET, preset.serialize())
-                .putStringSet(KEY_EXPECTED_UIDS, expectedUids)
                 .putLong(KEY_BOOST_APPLIED_AT_MS, System.currentTimeMillis())
                 .putBoolean(KEY_SAW_TARGET_FG, false)
                 .putLong(KEY_TARGET_ABSENT_SINCE_MS, -1L)
@@ -1243,6 +1104,7 @@ public final class ShizukuBoostManager {
                 }
                 IShizukuBoostService svc = requireService();
                 if (svc == null) {
+                    recordUnknownPresence();
                     return;
                 }
                 if (isRestorePending()) {
@@ -1264,15 +1126,33 @@ public final class ShizukuBoostManager {
                     presence = GameBoostCommands.parseUidForegroundState(stateRes);
                 }
 
+                if (presence == BoostAutoRestoreTracker.TargetPresence.UNKNOWN) {
+                    recordUnknownPresence();
+                    return;
+                }
+                long elapsed = SystemClock.elapsedRealtime();
                 BoostAutoRestoreTracker tracker = loadTracker();
+                if (lastObservationMs == 0 || elapsed - lastObservationMs > 2 * BoostAutoRestoreTracker.POLL_INTERVAL_MS) {
+                    tracker.evaluate(BoostAutoRestoreTracker.TargetPresence.UNKNOWN, System.currentTimeMillis());
+                }
+                lastObservationMs = elapsed;
+                if (monitorUnavailable) {
+                    monitorUnavailable = false;
+                    publishSessionState();
+                }
                 BoostAutoRestoreTracker.Decision decision =
                         tracker.evaluate(presence, System.currentTimeMillis());
                 saveTracker(tracker);
 
                 if (decision == BoostAutoRestoreTracker.Decision.TRIGGER_RESTORE) {
+                    if (!uid.equals(resolvePackageUid(svc, boostedPkg))) {
+                        recordUnknownPresence();
+                        return;
+                    }
                     restoreSessionInternal(svc, true);
                 }
             } catch (RemoteException ignored) {
+                recordUnknownPresence();
             } finally {
                 pollInFlight.set(false);
             }
@@ -1283,15 +1163,31 @@ public final class ShizukuBoostManager {
         // Only the main thread posts/cancels notifications. Read the current state when the
         // update runs so a concurrent restore can't leave an older notification posted.
         mainHandler.post(() -> {
-            if (isRestorePending()) {
-                postRestorePendingNotification();
+            if (isBoostActive()) {
+                postOrUpdateBoostNotification();
             } else {
                 cancelBoostNotification();
             }
         });
     }
 
-    private void postRestorePendingNotification() {
+    private void recordUnknownPresence() {
+        cachedTargetUid = null;
+        lastObservationMs = 0;
+        if (!monitorUnavailable) {
+            monitorUnavailable = true;
+            publishSessionState();
+        }
+    }
+
+    boolean hasRestoreNotification() {
+        NotificationManager nm = appContext.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        NotificationChannel channel = nm.getNotificationChannel(BOOST_CHANNEL_ID);
+        return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private void postOrUpdateBoostNotification() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && appContext.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)
                 != PackageManager.PERMISSION_GRANTED) {
@@ -1319,12 +1215,30 @@ public final class ShizukuBoostManager {
                 appContext, 3002, openIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        Intent restoreIntent = new Intent(appContext, BoostActionReceiver.class);
+        restoreIntent.setAction(ACTION_QUICK_RESTORE);
+        PendingIntent restorePending = PendingIntent.getBroadcast(
+                appContext, 3003, restoreIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        String body = isRestorePending()
+                ? appContext.getString(R.string.boost_restore_pending)
+                : isMonitorUnavailable() ? appContext.getString(R.string.boost_monitor_unavailable)
+                : isAutoRestoreEnabled()
+                        ? appContext.getString(R.string.boost_notification_text_auto_game, boostedLabel)
+                        : appContext.getString(R.string.boost_notification_text_manual);
+
         Notification notification = new Notification.Builder(appContext, BOOST_CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_taduwa)
-                .setContentTitle(appContext.getString(R.string.boost_notification_title_restore_pending, boostedLabel))
-                .setContentText(appContext.getString(R.string.boost_notification_text_restore_pending))
+                .setContentTitle(appContext.getString(R.string.boost_notification_title_game, boostedLabel))
+                .setContentText(body)
+                .setOnlyAlertOnce(true)
                 .setOngoing(true)
                 .setContentIntent(contentPending)
+                .addAction(new Notification.Action.Builder(
+                        null,
+                        appContext.getString(R.string.boost_notification_action_restore),
+                        restorePending).build())
                 .build();
         nm.notify(BOOST_NOTIFICATION_ID, notification);
     }
@@ -1336,37 +1250,6 @@ public final class ShizukuBoostManager {
         }
     }
 
-    private String collectNetworkSummaryText(IShizukuBoostService svc) throws RemoteException {
-        GameBoostCommands.CommandResult wifiRes = exec(svc, new String[] { "cmd", "wifi", "status" }, 8);
-        GameBoostCommands.CommandResult netRes = exec(
-                svc, new String[] { "cmd", "netpolicy", "get", "restrict-background" }, 8);
-        GameBoostCommands.CommandResult wifiScanRes = exec(
-                svc, new String[] { "settings", "get", "global", "wifi_scan_always_enabled" }, 6);
-        GameBoostCommands.CommandResult dnsModeRes = exec(
-                svc, new String[] { "settings", "get", "global", "private_dns_mode" }, 6);
-        GameBoostCommands.CommandResult dnsSpecRes = exec(
-                svc, new String[] { "settings", "get", "global", "private_dns_specifier" }, 6);
-
-        StringBuilder sb = new StringBuilder();
-        sb.append(wifiRes.isSuccess()
-                        ? GameBoostCommands.parseWifiRadioSummary(wifiRes.output)
-                        : "Wi-Fi status: EXIT=" + wifiRes.exitCode)
-                .append('\n');
-        sb.append("Background data saver: ")
-                .append(netRes.isSuccess() ? collapseLines(netRes.output) : "EXIT=" + netRes.exitCode)
-                .append('\n');
-        sb.append("Always-on Wi-Fi scan: ")
-                .append("0".equals(firstLine(wifiScanRes.output)) ? "OFF (locked for steady ping)" : firstLine(wifiScanRes.output))
-                .append('\n');
-        String dnsMode = firstLine(dnsModeRes.output);
-        String dnsSpec = firstLine(dnsSpecRes.output);
-        sb.append("Private DNS: ").append(dnsMode.isEmpty() ? "default" : dnsMode);
-        if (!dnsSpec.isEmpty() && !"null".equalsIgnoreCase(dnsSpec)) {
-            sb.append(" (").append(dnsSpec).append(')');
-        }
-        return sb.toString();
-    }
-
     private String resolvePackageUid(IShizukuBoostService svc, String packageName) throws RemoteException {
         GameBoostCommands.CommandResult uidRes = exec(
                 svc, new String[] { "pm", "list", "packages", "-U", "--user", "current", packageName }, 8);
@@ -1374,35 +1257,6 @@ public final class ShizukuBoostManager {
             return null;
         }
         return GameBoostCommands.parseUidFromPackageList(uidRes.output, packageName);
-    }
-
-    private int stopCuratedBackgroundApps(
-            IShizukuBoostService svc, Set<String> keepAlive, String targetGamePkg, BoostLaunchGate gate)
-            throws RemoteException {
-        GameBoostCommands.CommandResult listRes = exec(svc, new String[] { "pm", "list", "packages", "-3" }, 10);
-        if (!listRes.isSuccess()) {
-            return 0;
-        }
-        Set<String> installedThirdParty = new HashSet<>();
-        String[] lines = listRes.output.split("\\r?\\n");
-        for (String line : lines) {
-            String trimmed = line.trim();
-            if (trimmed.startsWith("package:")) {
-                installedThirdParty.add(trimmed.substring("package:".length()).trim());
-            }
-        }
-        List<String> targets = GameBoostCommands.filterQuietTargets(
-                installedThirdParty, appContext.getPackageName(), keepAlive, targetGamePkg);
-        int stopped = 0;
-        for (String target : targets) {
-            if (gate != null && !gate.beginMutation()) break;
-            GameBoostCommands.CommandResult stopRes = exec(
-                    svc, GameBoostCommands.buildForceStopCommand(target), 6);
-            if (stopRes.isSuccess()) {
-                stopped++;
-            }
-        }
-        return stopped;
     }
 
     private SharedPreferences prefs() {

@@ -1,15 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">TaDuwa</string>
-    <string name="tagline">Duwa ta. Play smart.</string>
+    <string name="tagline">Choose a game to play or record.</string>
     <string name="status_pill_ready">READY</string>
     <string name="status_pill_warm">WARM</string>
     <string name="status_pill_recording">REC</string>
     <string name="status_pill_paused">PAUSED</string>
 
     <!-- Section 01: Play Hub -->
-    <string name="section_launch_title">Play Hub</string>
-    <string name="game_mlbb_name">Mobile Legends: Bang Bang</string>
+    <string name="hub_home_title">TaDuwa Play Hub</string>
+    <string name="hub_library_title">Your games</string>
     <string name="hub_add_games">+ Add</string>
     <string name="hub_add_games_accessibility">Choose Play Hub games</string>
     <string name="hub_choose_games">Choose Play Hub games</string>
@@ -27,21 +27,6 @@
     <string name="btn_pause_recording">Pause</string>
     <string name="btn_resume_recording">Resume</string>
     <string name="btn_take_screenshot">Screenshot</string>
-
-    <!-- Section 02: Device check -->
-    <string name="section_ready_title">Device check</string>
-    <string name="tile_label_ram">MEMORY</string>
-    <string name="tile_label_heat">THERMAL</string>
-    <string name="tile_label_display">DISPLAY &amp; POWER</string>
-    <string name="tile_label_network">NETWORK</string>
-    <string name="ready_display_power_format">%1$s\n%2$s</string>
-    <string name="device_details_closed">Device details +</string>
-    <string name="device_details_open">Device details -</string>
-    <string name="btn_refresh">Refresh</string>
-    <string name="btn_internet_settings">Internet</string>
-    <string name="btn_dnd_settings">Focus / DND</string>
-    <string name="ready_loading">Checking…</string>
-
 
     <!-- Section 03: Recording setup drawer -->
     <string name="section_recording_title">Recording setup</string>
@@ -65,16 +50,16 @@
     <string name="pop_icon_off">Floating Pop Icon: OFF (Tap to enable)</string>
     <string name="pop_icon_needs_permission">Floating Pop Icon: Grant overlay permission</string>
     <string name="pop_icon_note">Shows the compact [+] Pop Icon over MLBB while recording and stays ready for New Record until dragged to bottom X.</string>
-    <string name="target_profile_format">Target (not measured output): %1$s · %2$s [%3$s]</string>
+    <string name="target_profile_format">Recording target: %1$s · %2$s [%3$s]</string>
     <string name="mode_balanced_note">Gameplay-first default: locks recording to 720p/30 FPS (halving GPU and encoder load vs. 60 FPS) to reduce game frame drops.</string>
     <string name="mode_auto_note">Auto (60): prefers 720p/60 on >=6 GiB phones with healthy memory and heat; uses more GPU/encoder headroom than Smooth 30.</string>
     <string name="mode_lightweight_note">Lightweight: targets 480p/24 FPS (480p/30 fallback) to keep heat and memory pressure minimal.</string>
-    <string name="mode_high_fps_note">Experimental opt-in: tries 720p/120 (then 90/60) only with >=120 Hz display, >=8 GiB RAM, >=2 GiB free, healthy heat, and hardware H.264 support.</string>
+    <string name="mode_high_fps_note">Game Audio can try 720p/120 (then 90/60). Mic and Mute target up to 60 FPS. High FPS is experimental only with >=120 Hz display, >=8 GiB RAM, >=2 GiB free, healthy heat, and hardware H.264 support.</string>
     <string name="btn_start_recording">Record screen only</string>
     <string name="btn_stop_recording">Stop recording</string>
     <string name="recording_idle">Recorder idle. Saves local MP4 under Movies/TaDuwa.</string>
-    <string name="recording_active">Recording active (%1$dx%2$d @ %3$d FPS).</string>
-    <string name="recording_paused">Recording paused (%1$dx%2$d @ %3$d FPS).</string>
+    <string name="recording_active">Recording active (target %1$dx%2$d @ %3$d FPS).</string>
+    <string name="recording_paused">Recording paused (target %1$dx%2$d @ %3$d FPS).</string>
     <string name="recording_stopped_saved">Saved to Movies/TaDuwa (%1$s).</string>
     <string name="recording_stopped_external">Recording stopped by system or lock screen.</string>
     <string name="recording_permission_denied">Screen capture permission is required to record.</string>
@@ -109,7 +94,7 @@
     <string name="boost_status_permission">Shizuku is running! Tap Grant Permission below so TaDuwa can apply real Android game controls.</string>
     <string name="boost_status_connecting">Connecting to Shizuku worker service…</string>
     <string name="boost_status_ready">Shizuku is connected and ready for real non-root boost commands.</string>
-    <string name="boost_status_active_auto">Boost is active for %1$s. Tweaks restore about 60 seconds after the game leaves the foreground.</string>
+    <string name="boost_status_active_auto">Boost is active for %1$s. While monitoring is available, tweaks restore after about 60 seconds away from the game.</string>
     <string name="boost_status_active_manual">Boost is active for %1$s. Use Restore Tweaks when you finish.</string>
     <string name="boost_pill_restore_pending">RESTORING</string>
     <string name="boost_restore_pending">Restore isn’t complete yet. TaDuwa will keep trying while Shizuku is connected.</string>
@@ -140,37 +125,31 @@
     <string name="boost_note_perf">Requests Android Performance Game Mode at full resolution.</string>
     <string name="boost_note_gpu85" formatted="false">Requests Performance Game Mode with 85% render scale. Restart the game to apply the scale.</string>
     <string name="boost_note_gpu75" formatted="false">Requests Performance Game Mode with 75% render scale. Restart the game to apply the scale.</string>
-    <string name="boost_toggle_quiet_bg_on">Quiet heavy background apps: ON</string>
-    <string name="boost_toggle_quiet_bg_off">Quiet heavy background apps: OFF</string>
+    <string name="boost_toggle_quiet_bg_on">Close selected apps: ON</string>
+    <string name="boost_toggle_quiet_bg_off">Close selected apps: OFF</string>
     <string name="boost_keep_alive_none">Keep Alive Apps: None selected</string>
     <string name="boost_keep_alive_summary_names">Keep Alive Apps: %1$s</string>
     <string name="boost_keep_alive_summary_count">Keep Alive Apps (%1$d): %2$s, %3$s +%4$d</string>
     <string name="boost_keep_alive_dialog_title">Keep Alive Apps (Voice &amp; Chat)</string>
     <string name="boost_keep_alive_clear">Clear all</string>
-    <string name="boost_keep_alive_note">Boost skips selected apps when quieting background apps and exempts their installed UIDs from Data Saver.</string>
+    <string name="boost_keep_alive_note">Keep Alive excludes apps from closing. Closing can stop playback and cannot be undone. Chat apps are protected.</string>
     <string name="boost_toggle_auto_dnd_on">Priority Do Not Disturb on boost: ON</string>
     <string name="boost_toggle_auto_dnd_off">Priority Do Not Disturb on boost: OFF</string>
-    <string name="boost_toggle_net_on">Network stability (stop Wi-Fi/BLE scans + block bg data): ON</string>
-    <string name="boost_toggle_net_off">Network stability (stop Wi-Fi/BLE scans + block bg data): OFF</string>
-    <string name="boost_label_dns">Private DNS (optional)</string>
-    <string name="boost_dns_default">System</string>
-    <string name="boost_dns_cloudflare">1.1.1.1</string>
-    <string name="boost_dns_google">Google</string>
-    <string name="boost_dns_note">Network stability disables background scans and limits background data. The selected game and Keep Alive apps are exempt from Data Saver.</string>
     <string name="boost_toggle_auto_launch_on">Auto-apply when tapping Play in Play Hub: ON</string>
     <string name="boost_toggle_auto_launch_off">Auto-apply when tapping Play in Play Hub: OFF</string>
-    <string name="boost_toggle_auto_restore_on">Auto-restore after match (~60s): ON</string>
-    <string name="boost_toggle_auto_restore_off">Auto-restore after match (~60s): OFF</string>
+    <string name="boost_toggle_auto_restore_on">Restore after leaving game (~60s): ON</string>
+    <string name="boost_toggle_auto_restore_off">Restore after leaving game (~60s): OFF</string>
     <string name="boost_btn_apply">Apply Boost Now</string>
     <string name="boost_btn_reset">Restore Tweaks</string>
     <string name="boost_restore_shizuku_unavailable">Shizuku service not connected yet; open Shizuku and retry restore.</string>
     <string name="boost_auto_restored_toast">TaDuwa auto-restored your normal device settings.</string>
     <string name="boost_notification_channel_name">TaDuwa Game Boost</string>
-    <string name="boost_notification_title_restore_pending">Restore pending · %1$s</string>
-    <string name="boost_notification_text_restore_pending">Open Game Boost to review or retry cleanup.</string>
-    <string name="boost_section_tools">Maintenance &amp; live telemetry</string>
+    <string name="boost_notification_text_manual">Match tweaks active — tap Restore Tweaks when finished</string>
+    <string name="boost_notification_action_restore">Restore Tweaks</string>
+    <string name="boost_notification_title_game">Game Boost active · %1$s</string>
+    <string name="boost_notification_text_auto_game">Match tweaks active. While monitoring is available, restores after about 60 seconds away from %1$s.</string>
+    <string name="boost_section_tools">Game maintenance</string>
     <string name="boost_btn_compile">Pre-Compile Game (After Updates)</string>
-    <string name="boost_btn_telemetry">Read Live Heat &amp; Game Frame Stats</string>
     <string name="boost_log_idle">Tap Run Device Capability Check or Apply Boost Now to see live Shizuku output.</string>
     <string name="boost_log_running">Running via Shizuku…</string>
     <string name="fiesta_pop_cd_close">Close floating control</string>
@@ -183,4 +162,16 @@
     <string name="notification_action_pause">Pause</string>
     <string name="notification_action_resume">Resume</string>
     <string name="notification_action_stop">Stop</string>
+    <string name="boost_close_title">Apps to close</string>
+    <string name="boost_close_count">Apps to close (%1$d)</string>
+    <string name="boost_no_candidates">No eligible apps. OK clears old selections.</string>
+    <string name="boost_notification_offer">Allow notifications for Quick Restore during play? You can always use Restore Tweaks in Game Boost.</string>
+    <string name="boost_restore_in_app">\nNotifications are off. Use Restore Tweaks here.</string>
+    <string name="boost_monitor_unavailable">Monitoring unavailable. Reconnect Shizuku or use Restore Tweaks.</string>
+    <string name="recording_unverified">Hardware unverified · attempt only</string>
+    <string name="recording_start_failed">Recording could not start. Try again in TaDuwa.</string>
+    <string name="recording_not_saved">No recording was saved.</string>
+    <string name="thermal_advice">Your phone ran hot during the last recording. Try Lightweight next time.</string>
+    <string name="recording_preparing">Preparing recording…</string>
+    <string name="recording_system_encoder">Android selects encoder · up to 60 FPS</string>
 </resources>

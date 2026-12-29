@@ -18,79 +18,22 @@ import java.util.Set;
 public class GameBoostCommandsTest {
 
     @Test
-    public void buildApplyProfileCommands_smooth85_usesAndroid15SetAndCustomMode() {
-        List<String[]> cmds = GameBoostCommands.buildApplyProfileCommands(
-                GameBoostCommands.BoostProfile.SMOOTH_GPU_85,
-                GameBoostCommands.MLBB_PACKAGE);
-
-        assertEquals(2, cmds.size());
-        assertArrayEquals(
-                new String[] { "cmd", "game", "set", "--downscale", "0.85", "com.mobile.legends" },
-                cmds.get(0));
-        assertArrayEquals(
-                new String[] { "cmd", "game", "mode", "custom", "com.mobile.legends" },
-                cmds.get(1));
+    public void legacyMissingModeUsesVersionAwareRollback() {
+        String game = GameBoostCommands.MLBB_PACKAGE;
+        assertTrue(GameBoostCommands.buildLegacyGameModeRestoreCommands(game, 30).isEmpty());
+        assertEquals(2, GameBoostCommands.buildLegacyGameModeRestoreCommands(game, 31).size());
+        List<String[]> commands = GameBoostCommands.buildLegacyGameModeRestoreCommands(game, 34);
+        assertEquals(3, commands.size());
+        assertArrayEquals(new String[]{"cmd","game","mode","standard",game}, commands.get(1));
+        assertArrayEquals(new String[]{"device_config","delete","game_overlay",game}, commands.get(2));
     }
 
     @Test
-    public void buildApplyProfileCommands_maxCooling75_usesDownscale75() {
-        List<String[]> cmds = GameBoostCommands.buildApplyProfileCommands(
-                GameBoostCommands.BoostProfile.MAX_COOLING_75,
-                GameBoostCommands.MLBB_PACKAGE);
-
-        assertEquals(2, cmds.size());
-        assertArrayEquals(
-                new String[] { "cmd", "game", "set", "--downscale", "0.75", "com.mobile.legends" },
-                cmds.get(0));
-        assertArrayEquals(
-                new String[] { "cmd", "game", "mode", "custom", "com.mobile.legends" },
-                cmds.get(1));
-    }
-
-    @Test
-    public void buildResetAllCommands_clearsOverlayRestoresStandardDisablesDndAndNetwork() {
-        List<String[]> cmds = GameBoostCommands.buildResetAllCommands(GameBoostCommands.MLBB_PACKAGE);
-
-        assertEquals(9, cmds.size());
-        assertArrayEquals(
-                new String[] { "cmd", "game", "set", "--downscale", "disable", "--fps", "0", "com.mobile.legends" },
-                cmds.get(0));
-        assertArrayEquals(new String[] { "cmd", "game", "mode", "standard", "com.mobile.legends" }, cmds.get(1));
-        assertArrayEquals(new String[] { "device_config", "delete", "game_overlay", "com.mobile.legends" }, cmds.get(2));
-        assertArrayEquals(new String[] { "cmd", "notification", "set_dnd", "off" }, cmds.get(3));
-        assertArrayEquals(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "1" }, cmds.get(4));
-        assertArrayEquals(new String[] { "settings", "put", "global", "ble_scan_always_enabled", "1" }, cmds.get(5));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "set", "restrict-background", "false" }, cmds.get(6));
-        assertArrayEquals(new String[] { "settings", "put", "global", "private_dns_mode", "opportunistic" }, cmds.get(7));
-        assertArrayEquals(new String[] { "settings", "delete", "global", "private_dns_specifier" }, cmds.get(8));
-    }
-
-    @Test
-    public void buildNetworkBoostCommands_enableWithUid_includesScansWhitelistAndRestrictBg() {
-        List<String[]> onCmds = GameBoostCommands.buildNetworkBoostCommands(true, "10572");
-        assertEquals(4, onCmds.size());
-        assertArrayEquals(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "0" }, onCmds.get(0));
-        assertArrayEquals(new String[] { "settings", "put", "global", "ble_scan_always_enabled", "0" }, onCmds.get(1));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "add", "restrict-background-whitelist", "10572" }, onCmds.get(2));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "set", "restrict-background", "true" }, onCmds.get(3));
-
-        List<String[]> offCmds = GameBoostCommands.buildNetworkBoostCommands(false, null);
-        assertEquals(3, offCmds.size());
-        assertArrayEquals(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "1" }, offCmds.get(0));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "set", "restrict-background", "false" }, offCmds.get(2));
-    }
-
-    @Test
-    public void buildDnsCommands_mapsPresetsCleanly() {
-        List<String[]> cf = GameBoostCommands.buildDnsCommands(GameBoostCommands.DnsPreset.CLOUDFLARE);
-        assertEquals(2, cf.size());
-        assertArrayEquals(new String[] { "settings", "put", "global", "private_dns_specifier", "one.one.one.one" }, cf.get(0));
-        assertArrayEquals(new String[] { "settings", "put", "global", "private_dns_mode", "hostname" }, cf.get(1));
-
-        List<String[]> gg = GameBoostCommands.buildDnsCommands(GameBoostCommands.DnsPreset.GOOGLE);
-        assertEquals(2, gg.size());
-        assertArrayEquals(new String[] { "settings", "put", "global", "private_dns_specifier", "dns.google" }, gg.get(0));
-        assertArrayEquals(new String[] { "settings", "put", "global", "private_dns_mode", "hostname" }, gg.get(1));
+    public void newSessionRestoreOnlyTouchesDnd() {
+        GameBoostCommands.BaselineSnapshot snapshot = new GameBoostCommands.BaselineSnapshot("0", true);
+        List<String[]> commands = GameBoostCommands.buildRestoreCommands(snapshot, Collections.emptyList());
+        assertEquals(1, commands.size());
+        assertArrayEquals(GameBoostCommands.buildDndCommand(false), commands.get(0));
     }
 
     @Test
@@ -105,28 +48,15 @@ public class GameBoostCommandsTest {
     }
 
     @Test
-    public void parseUidAndWifiRadioSummary_handleVivoWifiStatusAndEdgeInputs() {
+    public void parseUidFindsInstalledGame() {
         String pmOut = "package:com.example.other uid:10300\npackage:com.mobile.legends uid:10572\n";
         assertEquals("10572", GameBoostCommands.parseUidFromPackageList(pmOut, "com.mobile.legends"));
         assertNull(GameBoostCommands.parseUidFromPackageList(pmOut, "com.missing.app"));
 
-        String strong5g = "Wifi is connected to \"Home_5G\"\nRSSI: -52, Link speed: 866Mbps, Tx Link speed: 780Mbps, Frequency: 5180MHz\nsuccessfulTxPackets: 1000\nretriedTxPackets: 20\n";
-        String strongSummary = GameBoostCommands.parseWifiRadioSummary(strong5g);
-        assertTrue(strongSummary.contains("5 GHz"));
-        assertTrue(strongSummary.contains("Tx 780Mbps"));
-        assertTrue(strongSummary.contains("TX retries 2%"));
-        assertFalse(strongSummary.contains("High wireless interference"));
-
-        String congested24g = "RSSI: -66, Link speed: 72Mbps, Tx Link speed: 26Mbps, Frequency: 2467MHz\nsuccessfulTxPackets: 966117\nretriedTxPackets: 788161\n";
-        String weakSummary = GameBoostCommands.parseWifiRadioSummary(congested24g);
-        assertTrue(weakSummary.contains("2.4 GHz (2467 MHz)"));
-        assertTrue(weakSummary.contains("Tx 26Mbps"));
-        assertTrue(weakSummary.contains("TX retries 45%"));
-        assertTrue(weakSummary.contains("High wireless interference"));
     }
 
     @Test
-    public void parseRawResult_andTelemetryParsers_handleValidAndMissingInputs() {
+    public void parseRawResultHandlesSuccessAndFailure() {
         GameBoostCommands.CommandResult ok = GameBoostCommands.parseRawResult("EXIT=0\nSuccess\n");
         assertTrue(ok.isSuccess());
         assertEquals("Success", ok.output);
@@ -135,14 +65,6 @@ public class GameBoostCommandsTest {
         assertFalse(fail.isSuccess());
         assertEquals(1, fail.exitCode);
 
-        assertEquals("34.5 °C", GameBoostCommands.parseBatteryTempSummary("level: 85\ntemperature: 345\n"));
-        assertEquals("Unavailable", GameBoostCommands.parseBatteryTempSummary("level: 85\n"));
-
-        String gfx = GameBoostCommands.parseGfxInfoSummary(
-                "Total frames rendered: 1800\nJanky frames: 42 (2.33%)\n95th percentile: 14ms\nOther: ignore");
-        assertTrue(gfx.contains("Total frames rendered: 1800"));
-        assertTrue(gfx.contains("Janky frames: 42 (2.33%)"));
-        assertFalse(gfx.contains("Other: ignore"));
     }
 
     @Test
@@ -157,7 +79,7 @@ public class GameBoostCommandsTest {
         Set<String> keepAlive = new HashSet<>(Arrays.asList("com.discord", "com.facebook.orca"));
 
         List<String> targets = GameBoostCommands.filterQuietTargets(
-                installed, "ph.taduwa.app", keepAlive);
+                installed, "ph.taduwa.app", keepAlive, "com.example.game", installed);
 
         assertEquals(Collections.singletonList("com.facebook.katana"), targets);
     }
@@ -180,20 +102,10 @@ public class GameBoostCommandsTest {
         assertFalse(existingWl.contains("10572"));
         assertTrue(GameBoostCommands.parseWhitelistedUids("none").isEmpty());
 
-        List<String[]> cmds = GameBoostCommands.buildNetworkBoostCommandsForUids(
-                true, Arrays.asList("10572", "10421", "10572", "bad-uid", null));
-        assertEquals(5, cmds.size());
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "add", "restrict-background-whitelist", "10572" }, cmds.get(2));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "add", "restrict-background-whitelist", "10421" }, cmds.get(3));
-        assertArrayEquals(new String[] { "cmd", "netpolicy", "set", "restrict-background", "true" }, cmds.get(4));
     }
 
     @Test
-    public void buildRestoreCommands_restoresBaselineSnapshotAndNullFallsBackToResetAll() {
-        assertEquals(
-                GameBoostCommands.buildResetAllCommands("com.mobile.legends").size(),
-                GameBoostCommands.buildRestoreCommands("com.mobile.legends", null).size());
-
+    public void buildRestoreCommands_restoresLegacyBaselineSnapshot() {
         GameBoostCommands.BaselineSnapshot snapshot = new GameBoostCommands.BaselineSnapshot(
                 "0",
                 "1",
@@ -206,7 +118,8 @@ public class GameBoostCommandsTest {
                 true,
                 true);
 
-        List<String[]> restore = GameBoostCommands.buildRestoreCommands("com.mobile.legends", snapshot);
+        List<String[]> restore = GameBoostCommands.buildRestoreCommands(snapshot,
+                GameBoostCommands.buildLegacyGameModeRestoreCommands("com.mobile.legends", 34));
         assertEquals(11, restore.size());
         assertArrayEquals(new String[] { "cmd", "notification", "set_dnd", "none" }, restore.get(3));
         assertArrayEquals(new String[] { "settings", "put", "global", "wifi_scan_always_enabled", "0" }, restore.get(4));
@@ -241,7 +154,7 @@ public class GameBoostCommandsTest {
     public void filterQuietTargets_preservesActiveTargetAndKeepAlive() {
         Set<String> installed = new HashSet<>(Arrays.asList("com.discord", "com.spotify.music", "com.facebook.katana"));
         assertEquals(Collections.singletonList("com.facebook.katana"), GameBoostCommands.filterQuietTargets(
-                installed, "ph.taduwa.app", Collections.singleton("com.spotify.music"), "com.discord"));
+                installed, "ph.taduwa.app", Collections.singleton("com.spotify.music"), "com.discord", installed));
     }
 
     @Test
@@ -270,6 +183,9 @@ public class GameBoostCommandsTest {
             if ("remove".equals(cmd[2])) {
                 return new GameBoostCommands.CommandResult(1, "UID not whitelisted");
             }
+            if ("list-modes".equals(cmd[2])) return new GameBoostCommands.CommandResult(0, "current mode: battery");
+            if ("game_overlay".equals(cmd[2])) return new GameBoostCommands.CommandResult(0, "mode=3,downscaleFactor=0.75");
+            if ("zen_mode".equals(cmd[3])) return new GameBoostCommands.CommandResult(0, "3");
             return new GameBoostCommands.CommandResult(0, "Restrict background whitelisted UIDs: 10422");
         });
         assertTrue(retry.isSuccess());
@@ -277,25 +193,20 @@ public class GameBoostCommandsTest {
     }
 
     @Test
-    public void verification_requiresCurrentModeAndReadableWhitelist() {
+    public void verification_requiresCurrentMode() {
         GameBoostCommands.BoostVerificationReport noMode = verification(
-                "com.example.game current mode: standard, available game modes: [standard,performance]",
-                Collections.singleton("10421"));
+                "com.example.game current mode: standard, available game modes: [standard,performance]");
         assertFalse(noMode.verifiedOk);
         assertTrue(noMode.formattedReport.contains("PARTIALLY VERIFIED"));
         String liveMode = "com.example.game current mode: performance, available game modes: [standard,performance]";
-        assertTrue(verification(liveMode, Collections.singleton("10421")).verifiedOk);
-        assertFalse(verification(liveMode, null).verifiedOk);
-        assertNull(GameBoostCommands.readWhitelistedUids("Error: access denied for user 10421"));
-        assertEquals("", GameBoostCommands.parseRestrictBackgroundFlag("Error: expected true or false"));
+        assertTrue(verification(liveMode).verifiedOk);
     }
 
-    private static GameBoostCommands.BoostVerificationReport verification(String mode, Set<String> whitelist) {
+    private static GameBoostCommands.BoostVerificationReport verification(String mode) {
         return GameBoostCommands.buildBoostVerificationReport(
                 GameBoostCommands.BoostProfile.SMOOTH_GPU_85, 34, true, mode,
-                "[Game Mode:2,Scaling:0.85,Use Angle:false,Fps:0]", false, false, "", true,
-                "0", "0", "true", whitelist, Collections.singleton("10421"),
-                GameBoostCommands.DnsPreset.DEFAULT, "", "", false, 0, 0);
+                "[Game Mode:2,Scaling:0.85,Use Angle:false,Fps:0]", false, false, "",
+                false, null, 0);
     }
 
     @Test
@@ -313,8 +224,7 @@ public class GameBoostCommandsTest {
                 GameBoostCommands.BoostProfile.MAX_COOLING_75, 34, true,
                 "com.example.game current mode: performance, available game modes: [standard,performance]",
                 "[Game Mode:2,Scaling:" + scale + ",Use Angle:false,Fps:0]", false, false, "", false,
-                "", "", "", null, Collections.emptyList(), GameBoostCommands.DnsPreset.DEFAULT,
-                "", "", false, 0, 0);
+                null, 0);
     }
 
     @Test
@@ -359,10 +269,60 @@ public class GameBoostCommandsTest {
         assertFalse(GameBoostCommands.isValidPackageName("com.mobile.legends; rm -rf /"));
         assertFalse(GameBoostCommands.isValidPackageName("singleword"));
 
-        List<String[]> sanitized = GameBoostCommands.buildApplyProfileCommands(
-                GameBoostCommands.BoostProfile.PERFORMANCE, "bad pkg;id");
-        assertEquals("com.mobile.legends", sanitized.get(0)[3]);
         assertTrue(GameBoostCommands.buildApplyProfileCommandsForSdk(
                 GameBoostCommands.BoostProfile.PERFORMANCE, "bad package", 34).isEmpty());
+    }
+
+    @Test public void explicitSelectionExcludesCallsAndKeepAlive() {
+        Set<String> all = new HashSet<>(GameBoostCommands.CURATED_BG_PACKAGES);
+        Set<String> allowed = new HashSet<>(Arrays.asList("com.shopee.ph", "com.discord",
+                "com.facebook.orca", "org.telegram.messenger", "com.spotify.music"));
+        assertEquals(Collections.singletonList("com.shopee.ph"), GameBoostCommands.filterQuietTargets(
+                all, "ph.taduwa.app", Collections.singleton("com.spotify.music"), "com.example.game", allowed));
+        assertTrue(GameBoostCommands.filterQuietTargets(all, "ph.taduwa.app", allowed,
+                "com.example.game", allowed).isEmpty());
+        assertTrue(GameBoostCommands.filterQuietTargets(all, "ph.taduwa.app", Collections.emptySet(),
+                "com.example.game", Collections.emptySet()).isEmpty());
+        assertArrayEquals(new String[]{"am","force-stop","--user","current","com.shopee.ph"},
+                GameBoostCommands.buildForceStopCommand("com.shopee.ph"));
+    }
+
+    @Test public void exactPackageWins() {
+        String rows = "package:com.mobile.legends.extra uid:10123\npackage:com.mobile.legends uid:10456";
+        assertEquals("10456", GameBoostCommands.parseUidFromPackageList(rows, "com.mobile.legends"));
+        assertNull(GameBoostCommands.parseUidFromPackageList(rows, "com.mobile"));
+        assertNull(GameBoostCommands.parseUidFromPackageList("package:com.example.game uid:12x","com.example.game"));
+    }
+
+    @Test public void successfulExitWithMismatchedReadbackKeepsBaseline() {
+        List<String[]> commands = GameBoostCommands.buildGameModeRestoreCommands("com.example.game","battery","null");
+        assertFalse(GameBoostCommands.runRestoreCommands(commands, command ->
+                new GameBoostCommands.CommandResult(0, "current mode: performance")).isSuccess());
+    }
+
+    @Test public void strictDndIsPreserved() {
+        assertTrue(GameBoostCommands.shouldEnablePriority("0"));
+        for (String zen : Arrays.asList("1","2","3","")) {
+            assertFalse(GameBoostCommands.shouldEnablePriority(zen));
+        }
+    }
+
+    @Test public void newerDndChoiceIsPreservedAndUnavailableDndStaysPending() {
+        List<String[]> restore = GameBoostCommands.buildRestoreCommands(
+                new GameBoostCommands.BaselineSnapshot("0", true), Collections.emptyList());
+        for (String zen : new String[] { "0", "2", "3", "unreadable" }) {
+            GameBoostCommands.CommandResult result = GameBoostCommands.runRestoreCommands(restore, cmd -> {
+                assertArrayEquals(new String[] { "settings", "get", "global", "zen_mode" }, cmd);
+                return new GameBoostCommands.CommandResult(0, zen);
+            });
+            assertEquals(!"unreadable".equals(zen), result.isSuccess());
+        }
+    }
+
+    @Test public void failedDndReadbackKeepsRestorePending() {
+        List<String[]> restore = GameBoostCommands.buildRestoreCommands(
+                new GameBoostCommands.BaselineSnapshot("0", true), Collections.emptyList());
+        assertFalse(GameBoostCommands.runRestoreCommands(restore,
+                cmd -> new GameBoostCommands.CommandResult(0, "1")).isSuccess());
     }
 }

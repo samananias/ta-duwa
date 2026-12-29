@@ -57,6 +57,8 @@ public final class BoostAutoRestoreTracker {
             return Decision.KEEP_BOOSTED;
         }
         if (resolved == TargetPresence.UNKNOWN) {
+            targetAbsentSinceMs = -1L;
+            if (!sawTargetForeground) boostAppliedAtMs = nowMs;
             return Decision.KEEP_BOOSTED;
         }
         if (sawTargetForeground) {

@@ -152,6 +152,18 @@ public final class InternalGameAudioRecorder {
     private int sampleRateHz;
     private volatile long videoFramesWritten = 0L;
     private volatile boolean running = false;
+    private volatile boolean abort;
+    private volatile boolean pipelineFailed;
+
+    static long videoStepUs(int fps) {
+        return 1_000_000L / Math.max(1, fps);
+    }
+
+    static final class VideoSetupException extends IOException {
+        VideoSetupException(Exception cause) {
+            super("Could not prepare video encoder", cause);
+        }
+    }
     private volatile boolean paused = false;
     private volatile boolean awaitingResumeKeyframe = false;
     private volatile long resumeRequestedAtMs = 0L;
@@ -191,13 +203,17 @@ public final class InternalGameAudioRecorder {
             int bitrateBps,
             boolean preferBaseline,
             int avcLevel) throws IOException {
-        videoEncoder = configureVideoEncoder(
-                preferredCodecName, width, height, fps, bitrateBps, preferBaseline, avcLevel);
-        Log.i(TAG, "Game-audio capture video encoder: " + videoEncoder.getName());
-        inputSurface = videoEncoder.createInputSurface();
+        try {
+            videoEncoder = configureVideoEncoder(
+                    preferredCodecName, width, height, fps, bitrateBps, preferBaseline, avcLevel);
+            Log.i(TAG, "Game-audio capture video encoder: " + videoEncoder.getName());
+            inputSurface = videoEncoder.createInputSurface();
+        } catch (IOException | RuntimeException ex) {
+            throw new VideoSetupException(ex);
+        }
 
         sampleRateHz = resolveNativeSampleRate(context);
-        long videoStepUs = Math.max(16_666L, 1_000_000L / Math.max(1, fps));
+        long videoStepUs = videoStepUs(fps);
         long audioStepUs = Math.round((1_000_000.0 * 1024.0) / sampleRateHz);
         videoPtsAdjuster = new PausePtsAdjuster(videoStepUs);
         audioPtsAdjuster = new PausePtsAdjuster(audioStepUs);
@@ -250,18 +266,29 @@ public final class InternalGameAudioRecorder {
         return inputSurface;
     }
 
-    public void start() {
-        paused = false;
-        awaitingResumeKeyframe = false;
-        running = true;
+    public void start(Runnable onFailure) {
+        // Start every platform component before allowing either pump to touch it.
+        videoEncoder.start();
         audioEncoder.start();
         audioRecord.startRecording();
-        audioPumpThread = new Thread(this::pumpAudioLoop, "TaDuwa-AudioPump");
+        running = true;
+        audioPumpThread = new Thread(() -> pump(this::pumpAudioLoop, onFailure), "TaDuwa-AudioPump");
+        videoDrainThread = new Thread(() -> pump(this::drainVideoLoop, onFailure), "TaDuwa-VideoDrain");
         audioPumpThread.start();
-
-        videoEncoder.start();
-        videoDrainThread = new Thread(this::drainVideoLoop, "TaDuwa-VideoDrain");
         videoDrainThread.start();
+    }
+
+    private void pump(Runnable loop, Runnable onFailure) {
+        try {
+            loop.run();
+        } catch (RuntimeException ex) {
+            pipelineFailed = true;
+        } finally {
+            if (running) {
+                pipelineFailed = true;
+                onFailure.run();
+            }
+        }
     }
 
     public void pause() {
@@ -313,10 +340,16 @@ public final class InternalGameAudioRecorder {
         }
         joinQuietly(videoDrainThread, 2000L);
         joinQuietly(audioPumpThread, 1500L);
+        if (videoDrainThread.isAlive() || audioPumpThread.isAlive()) {
+            pipelineFailed = true;
+            abort = true;
+            awaitExit(videoDrainThread);
+            awaitExit(audioPumpThread);
+        }
 
         boolean validOutput;
         synchronized (muxerLock) {
-            validOutput = muxerStarted && videoFramesWritten > 0L;
+            validOutput = !pipelineFailed && muxerStarted && videoFramesWritten > 0L;
             if (mediaMuxer != null) {
                 if (muxerStarted) {
                     try {
@@ -339,6 +372,13 @@ public final class InternalGameAudioRecorder {
     }
 
     public void releaseQuietly() {
+        running = false;
+        abort = true;
+        if (audioRecord != null) {
+            try { audioRecord.stop(); } catch (RuntimeException ignored) {}
+        }
+        awaitExit(videoDrainThread);
+        awaitExit(audioPumpThread);
         if (audioRecord != null) {
             try {
                 audioRecord.release();
@@ -395,19 +435,23 @@ public final class InternalGameAudioRecorder {
             boolean preferBaseline,
             int avcLevel) throws IOException {
         MediaCodec codec = createVideoCodec(preferredCodecName);
-        if (tryConfigureVideo(codec, width, height, fps, bitrateBps, preferBaseline, avcLevel, true)) {
-            return codec;
+        try {
+            if (tryConfigureVideo(codec, width, height, fps, bitrateBps, preferBaseline, avcLevel, true)) {
+                return codec;
+            }
+            codec.reset();
+            if (preferBaseline && tryConfigureVideo(codec, width, height, fps, bitrateBps, false, avcLevel, true)) {
+                return codec;
+            }
+            codec.reset();
+            if (tryConfigureVideo(codec, width, height, fps, bitrateBps, false, avcLevel, false)) {
+                return codec;
+            }
+            throw new IOException("Unable to configure hardware H.264 encoder");
+        } catch (IOException | RuntimeException ex) {
+            codec.release();
+            throw ex;
         }
-        codec.reset();
-        if (preferBaseline && tryConfigureVideo(codec, width, height, fps, bitrateBps, false, avcLevel, true)) {
-            return codec;
-        }
-        codec.reset();
-        if (tryConfigureVideo(codec, width, height, fps, bitrateBps, false, avcLevel, false)) {
-            return codec;
-        }
-        codec.release();
-        throw new IOException("Unable to configure hardware H.264 encoder");
     }
 
     private static MediaCodec createVideoCodec(String preferredCodecName) throws IOException {
@@ -415,10 +459,7 @@ public final class InternalGameAudioRecorder {
                 && !preferredCodecName.isEmpty()
                 && !"system-default".equals(preferredCodecName)
                 && !"default-avc".equals(preferredCodecName)) {
-            try {
-                return MediaCodec.createByCodecName(preferredCodecName);
-            } catch (IOException | IllegalArgumentException ignored) {
-            }
+            return MediaCodec.createByCodecName(preferredCodecName);
         }
         return MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC);
     }
@@ -470,7 +511,7 @@ public final class InternalGameAudioRecorder {
         Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND);
         MediaCodec.BufferInfo info = new MediaCodec.BufferInfo();
         long formatReceivedAtMs = 0L;
-        while (SystemClock.elapsedRealtime() < videoStopDeadlineMs) {
+        while (!abort && SystemClock.elapsedRealtime() < videoStopDeadlineMs) {
             int outIndex;
             try {
                 outIndex = videoEncoder.dequeueOutputBuffer(info, DRAIN_TIMEOUT_US);
@@ -709,6 +750,15 @@ public final class InternalGameAudioRecorder {
         mediaMuxer.start();
         muxerStarted = true;
         muxerLock.notifyAll();
+    }
+
+    // Runs on the capture worker only. Never release a codec underneath a pump.
+    private static void awaitExit(Thread thread) {
+        boolean interrupted = false;
+        while (thread != null && thread.isAlive()) {
+            try { thread.join(); } catch (InterruptedException ex) { interrupted = true; }
+        }
+        if (interrupted) Thread.currentThread().interrupt();
     }
 
     private static void joinQuietly(Thread thread, long timeoutMs) {

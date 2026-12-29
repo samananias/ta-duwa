@@ -48,12 +48,18 @@ public final class SmartRecordingProfileSelector {
         }
     }
 
+    public static final class EncoderMatch {
+        public final String codecName;
+        public final boolean baselineSupported;
+
+        public EncoderMatch(String codecName, boolean baselineSupported) {
+            this.codecName = codecName;
+            this.baselineSupported = baselineSupported;
+        }
+    }
+
     public interface EncoderSupportChecker {
-        boolean isHardwareAvcSurfaceSupported(int width, int height, int fps);
-
-        boolean isBaselineProfileSupported();
-
-        String getInspectedCodecName();
+        EncoderMatch findHardwareAvc(int width, int height, int fps);
     }
 
     public static final class DeviceSnapshot {
@@ -124,6 +130,7 @@ public final class SmartRecordingProfileSelector {
         public final int bitrateBps;
         public final boolean preferBaselineProfile;
         public final boolean safetyOverrideTriggered;
+        public final boolean hardwareVerified;
         public final String inspectedCodecName;
         public final String decisionReason;
 
@@ -146,7 +153,8 @@ public final class SmartRecordingProfileSelector {
             this.bitrateBps = bitrateBps;
             this.preferBaselineProfile = preferBaselineProfile;
             this.safetyOverrideTriggered = safetyOverrideTriggered;
-            this.inspectedCodecName = inspectedCodecName;
+            this.hardwareVerified = inspectedCodecName != null;
+            this.inspectedCodecName = hardwareVerified ? inspectedCodecName : "system-default";
             this.decisionReason = decisionReason;
         }
 
@@ -233,173 +241,54 @@ public final class SmartRecordingProfileSelector {
                 || isThermalConstrained(snap.thermalStatus, snap.thermalHeadroomForecast);
     }
 
+    static RecordingProfile selectForAudio(Mode requested, DeviceSnapshot snapshot,
+            EncoderSupportChecker checker, AudioMode audio) {
+        if (audio == AudioMode.GAME_AUDIO) return selectProfile(requested, snapshot, checker);
+        // MediaRecorder controls the actual encoder. Do not advertise a named codec or
+        // send experimental 90/120 FPS requests down this path.
+        RecordingProfile target = selectProfile(requested == Mode.HIGH_FPS ? Mode.AUTO : requested,
+                snapshot, checker);
+        return new RecordingProfile(requested, target.appliedMode, target.width, target.height,
+                target.fps, target.bitrateBps, target.preferBaselineProfile,
+                target.safetyOverrideTriggered, null, target.decisionReason);
+    }
+
     public static RecordingProfile selectProfile(
             Mode requestedMode,
             DeviceSnapshot snap,
             EncoderSupportChecker checker) {
         Mode mode = requestedMode != null ? requestedMode : Mode.AUTO;
-        String codecName = checker != null ? checker.getInspectedCodecName() : "default-avc";
-        boolean baseline = checker == null || checker.isBaselineProfileSupported();
-
-        if (isSafetyOverrideTriggered(snap)) {
-            return resolveLightweight(
-                    mode,
-                    snap,
-                    checker,
-                    baseline,
-                    true,
-                    codecName,
-                    buildSafetyOverrideReason(snap));
-        }
-
-        if (mode == Mode.LIGHTWEIGHT) {
-            return resolveLightweight(
-                    mode,
-                    snap,
-                    checker,
-                    baseline,
-                    false,
-                    codecName,
-                    "Lightweight mode selected");
-        }
-
-        if (mode == Mode.BALANCED_30) {
-            return resolveBalanced30(mode, snap, checker, baseline, codecName);
-        }
-
-        if (mode == Mode.HIGH_FPS) {
-            int[] size720 = computeCaptureSize(
-                    snap.screenWidth, snap.screenHeight, 720, snap.preferLandscape);
-            if (snap.refreshRateHz >= 119.5f
-                    && snap.totalRamBytes >= 8L * GIB
-                    && snap.availRamBytes >= 2L * GIB
-                    && isSupported(checker, size720[0], size720[1], 120)) {
-                return buildProfile(mode, Mode.HIGH_FPS, size720, 720, 120, baseline, false, codecName,
-                        "High FPS 720p/120 eligible (>=120 Hz, >=8 GiB RAM, >=2 GiB free, healthy heat)");
+        boolean safety = isSafetyOverrideTriggered(snap);
+        boolean light = safety || mode == Mode.LIGHTWEIGHT;
+        Mode applied = light ? Mode.LIGHTWEIGHT : mode == Mode.BALANCED_30 ? mode : Mode.AUTO;
+        if (!light && snap.totalRamBytes >= 4L * GIB) {
+            int[] size = computeCaptureSize(snap.screenWidth, snap.screenHeight, 720, snap.preferLandscape);
+            for (int fps : new int[]{120, 90, 60, 30}) {
+                if (fps > 60 && (mode != Mode.HIGH_FPS || snap.totalRamBytes < 8L * GIB
+                        || snap.availRamBytes < 2L * GIB)) continue;
+                if (fps > 30 && (mode == Mode.BALANCED_30 || snap.refreshRateHz < fps - 0.5f
+                        || snap.totalRamBytes < 6L * GIB || snap.availRamBytes < GIB)) continue;
+                EncoderMatch match = checker == null ? null : checker.findHardwareAvc(size[0], size[1], fps);
+                if (match != null) {
+                    return profile(mode, fps > 60 ? Mode.HIGH_FPS : applied, size, 720, fps, match,
+                            false, "Hardware recording target");
+                }
             }
-            if (snap.refreshRateHz >= 89.5f
-                    && snap.totalRamBytes >= 8L * GIB
-                    && snap.availRamBytes >= 2L * GIB
-                    && isSupported(checker, size720[0], size720[1], 90)) {
-                return buildProfile(mode, Mode.HIGH_FPS, size720, 720, 90, baseline, false, codecName,
-                        "High FPS stepped down to 720p/90");
-            }
-            if (snap.refreshRateHz >= 59.5f
-                    && snap.totalRamBytes >= 6L * GIB
-                    && snap.availRamBytes >= GIB
-                    && isSupported(checker, size720[0], size720[1], 60)) {
-                return buildProfile(mode, Mode.AUTO, size720, 720, 60, baseline, false, codecName,
-                        "High FPS stepped down to 720p/60");
-            }
-            return resolveAuto(mode, snap, checker, baseline, codecName,
-                    "High FPS ineligible; fell back to Auto");
         }
-
-        return resolveAuto(mode, snap, checker, baseline, codecName, "Auto conservative selection");
+        int[] size = computeCaptureSize(snap.screenWidth, snap.screenHeight, 480, snap.preferLandscape);
+        String reason = safety ? buildSafetyOverrideReason(snap) : "Lightweight recording target";
+        for (int fps : light ? new int[]{24, 30} : new int[]{30, 24}) {
+            EncoderMatch match = checker == null ? null : checker.findHardwareAvc(size[0], size[1], fps);
+            if (match != null) return profile(mode, applied, size, 480, fps, match, safety, reason);
+        }
+        return profile(mode, Mode.LIGHTWEIGHT, size, 480, 24, null, safety,
+                reason + ". Hardware support unconfirmed");
     }
 
-    private static RecordingProfile resolveAuto(
-            Mode requestedMode,
-            DeviceSnapshot snap,
-            EncoderSupportChecker checker,
-            boolean baseline,
-            String codecName,
-            String prefix) {
-        int[] size720 = computeCaptureSize(
-                snap.screenWidth, snap.screenHeight, 720, snap.preferLandscape);
-        if (snap.refreshRateHz >= 59.5f
-                && snap.totalRamBytes >= 6L * GIB
-                && snap.availRamBytes >= GIB
-                && isSupported(checker, size720[0], size720[1], 60)) {
-            return buildProfile(requestedMode, Mode.AUTO, size720, 720, 60, baseline, false, codecName,
-                    prefix + ": 720p/60 (>=6 GiB RAM, >=1 GiB free, >=60 Hz)");
-        }
-        if (snap.totalRamBytes >= 4L * GIB
-                && isSupported(checker, size720[0], size720[1], 30)) {
-            return buildProfile(requestedMode, Mode.AUTO, size720, 720, 30, baseline, false, codecName,
-                    prefix + ": 720p/30 (>=4 GiB RAM conservative profile)");
-        }
-
-        int[] size480 = computeCaptureSize(
-                snap.screenWidth, snap.screenHeight, 480, snap.preferLandscape);
-        if (isSupported(checker, size480[0], size480[1], 30)) {
-            return buildProfile(requestedMode, Mode.AUTO, size480, 480, 30, baseline, false, codecName,
-                    prefix + ": 480p/30 for low-RAM/encoder compatibility");
-        }
-        return buildProfile(requestedMode, Mode.AUTO, size480, 480, 24, baseline, false, codecName,
-                prefix + ": 480p/24 safest fallback");
-    }
-
-    private static RecordingProfile resolveBalanced30(
-            Mode requestedMode,
-            DeviceSnapshot snap,
-            EncoderSupportChecker checker,
-            boolean baseline,
-            String codecName) {
-        int[] size720 = computeCaptureSize(
-                snap.screenWidth, snap.screenHeight, 720, snap.preferLandscape);
-        if (snap.totalRamBytes >= 4L * GIB
-                && isSupported(checker, size720[0], size720[1], 30)) {
-            return buildProfile(requestedMode, Mode.BALANCED_30, size720, 720, 30, baseline, false, codecName,
-                    "Smooth 30 gameplay-first profile: 720p/30 (lower GPU and encoder load)");
-        }
-        int[] size480 = computeCaptureSize(
-                snap.screenWidth, snap.screenHeight, 480, snap.preferLandscape);
-        if (isSupported(checker, size480[0], size480[1], 30)) {
-            return buildProfile(requestedMode, Mode.BALANCED_30, size480, 480, 30, baseline, false, codecName,
-                    "Smooth 30 low-RAM fallback: 480p/30");
-        }
-        return buildProfile(requestedMode, Mode.BALANCED_30, size480, 480, 24, baseline, false, codecName,
-                "Smooth 30 safest fallback: 480p/24");
-    }
-
-    private static RecordingProfile resolveLightweight(
-            Mode requestedMode,
-            DeviceSnapshot snap,
-            EncoderSupportChecker checker,
-            boolean baseline,
-            boolean safetyOverride,
-            String codecName,
-            String reason) {
-        int[] size480 = computeCaptureSize(
-                snap.screenWidth, snap.screenHeight, 480, snap.preferLandscape);
-        if (isSupported(checker, size480[0], size480[1], 24)) {
-            return buildProfile(requestedMode, Mode.LIGHTWEIGHT, size480, 480, 24,
-                    baseline, safetyOverride, codecName, reason + ": 480p/24");
-        }
-        if (isSupported(checker, size480[0], size480[1], 30)) {
-            return buildProfile(requestedMode, Mode.LIGHTWEIGHT, size480, 480, 30,
-                    baseline, safetyOverride, codecName, reason + ": 480p/30 fallback");
-        }
-        return buildProfile(requestedMode, Mode.LIGHTWEIGHT, size480, 480, 24,
-                baseline, safetyOverride, codecName, reason + ": 480p/24 default fallback");
-    }
-
-    private static RecordingProfile buildProfile(
-            Mode requestedMode,
-            Mode appliedMode,
-            int[] size,
-            int targetShortEdge,
-            int fps,
-            boolean baseline,
-            boolean safetyOverride,
-            String codecName,
-            String reason) {
-        return new RecordingProfile(
-                requestedMode,
-                appliedMode,
-                size[0],
-                size[1],
-                fps,
-                bitrateFor(targetShortEdge, fps),
-                baseline,
-                safetyOverride,
-                codecName,
-                reason);
-    }
-
-    private static boolean isSupported(EncoderSupportChecker checker, int width, int height, int fps) {
-        return checker == null || checker.isHardwareAvcSurfaceSupported(width, height, fps);
+    private static RecordingProfile profile(Mode requested, Mode applied, int[] size, int edge, int fps,
+            EncoderMatch match, boolean safety, String reason) {
+        return new RecordingProfile(requested, applied, size[0], size[1], fps, bitrateFor(edge, fps),
+                match != null && match.baselineSupported, safety, match == null ? null : match.codecName, reason);
     }
 
     private static String buildSafetyOverrideReason(DeviceSnapshot snap) {
@@ -428,8 +317,6 @@ public final class SmartRecordingProfileSelector {
      */
     public static final class AndroidAvcEncoderChecker implements EncoderSupportChecker {
         private final MediaCodecInfo[] codecInfos;
-        private String matchedCodecName = "system-default";
-        private boolean baselineSupported = false;
 
         public AndroidAvcEncoderChecker() {
             MediaCodecInfo[] infos;
@@ -439,37 +326,10 @@ public final class SmartRecordingProfileSelector {
                 infos = new MediaCodecInfo[0];
             }
             this.codecInfos = infos;
-            scanBaselineAndPrimaryName();
-        }
-
-        private void scanBaselineAndPrimaryName() {
-            for (MediaCodecInfo info : codecInfos) {
-                if (!isHardwareAvcEncoder(info)) {
-                    continue;
-                }
-                if ("system-default".equals(matchedCodecName)) {
-                    matchedCodecName = info.getName();
-                }
-                try {
-                    MediaCodecInfo.CodecCapabilities caps = info.getCapabilitiesForType(MIME_AVC);
-                    if (caps.profileLevels == null || caps.profileLevels.length == 0) {
-                        baselineSupported = true;
-                    } else {
-                        for (MediaCodecInfo.CodecProfileLevel pl : caps.profileLevels) {
-                            if (pl.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline) {
-                                baselineSupported = true;
-                                break;
-                            }
-                        }
-                    }
-                } catch (IllegalArgumentException ignored) {
-                    // Ignore codec entries that reject MIME capability lookup.
-                }
-            }
         }
 
         @Override
-        public boolean isHardwareAvcSurfaceSupported(int width, int height, int fps) {
+        public EncoderMatch findHardwareAvc(int width, int height, int fps) {
             for (MediaCodecInfo info : codecInfos) {
                 if (!isHardwareAvcEncoder(info)) {
                     continue;
@@ -491,23 +351,21 @@ public final class SmartRecordingProfileSelector {
                     } catch (IllegalArgumentException ignored) {
                         // Some devices omit achievable ranges while still supporting size/rate.
                     }
-                    matchedCodecName = info.getName();
-                    return true;
+                    boolean baseline = false;
+                    if (caps.profileLevels != null) {
+                        for (MediaCodecInfo.CodecProfileLevel level : caps.profileLevels) {
+                            if (level.profile == MediaCodecInfo.CodecProfileLevel.AVCProfileBaseline) {
+                                baseline = true;
+                                break;
+                            }
+                        }
+                    }
+                    return new EncoderMatch(info.getName(), baseline);
                 } catch (IllegalArgumentException ignored) {
                     // Continue scanning remaining codecs.
                 }
             }
-            return false;
-        }
-
-        @Override
-        public boolean isBaselineProfileSupported() {
-            return baselineSupported;
-        }
-
-        @Override
-        public String getInspectedCodecName() {
-            return matchedCodecName;
+            return null;
         }
 
         private static boolean isHardwareAvcEncoder(MediaCodecInfo info) {

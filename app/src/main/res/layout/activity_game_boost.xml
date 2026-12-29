@@ -285,9 +285,27 @@
                 android:paddingEnd="10dp"
                 android:paddingBottom="6dp"
                 android:stateListAnimator="@null"
-                android:text="@string/boost_toggle_quiet_bg_on"
+                android:text="@string/boost_toggle_quiet_bg_off"
                 android:textAllCaps="false"
                 android:textColor="@color/fiesta_panel"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/btnCloseApps"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="10dp"
+                android:background="@drawable/bg_mode_unselected"
+                android:minHeight="48dp"
+                android:paddingStart="10dp"
+                android:paddingTop="6dp"
+                android:paddingEnd="10dp"
+                android:paddingBottom="6dp"
+                android:stateListAnimator="@null"
+                android:text="@string/boost_close_title"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink"
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
@@ -335,109 +353,6 @@
                 android:textColor="@color/fiesta_panel"
                 android:textSize="13sp"
                 android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnToggleNetBoost"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_mode_selected"
-                android:minHeight="48dp"
-                android:paddingStart="10dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="6dp"
-                android:stateListAnimator="@null"
-                android:text="@string/boost_toggle_net_on"
-                android:textAllCaps="false"
-                android:textColor="@color/fiesta_panel"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="8dp"
-                android:fontFamily="monospace"
-                android:text="@string/boost_label_dns"
-                android:textAllCaps="true"
-                android:textColor="@color/fiesta_muted"
-                android:textSize="12sp"
-                android:textStyle="bold" />
-
-            <LinearLayout
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:orientation="horizontal"
-                tools:ignore="ButtonStyle">
-
-                <Button
-                    android:id="@+id/btnDnsDefault"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_mode_selected"
-                    android:minHeight="48dp"
-                    android:paddingStart="6dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="6dp"
-                    android:stateListAnimator="@null"
-                    android:text="@string/boost_dns_default"
-                    android:textAllCaps="false"
-                    android:textColor="@color/fiesta_panel"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnDnsCloudflare"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_marginEnd="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_mode_unselected"
-                    android:minHeight="48dp"
-                    android:paddingStart="6dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="6dp"
-                    android:stateListAnimator="@null"
-                    android:text="@string/boost_dns_cloudflare"
-                    android:textAllCaps="false"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-
-                <Button
-                    android:id="@+id/btnDnsGoogle"
-                    android:layout_width="0dp"
-                    android:layout_height="wrap_content"
-                    android:layout_marginStart="4dp"
-                    android:layout_weight="1"
-                    android:background="@drawable/bg_mode_unselected"
-                    android:minHeight="48dp"
-                    android:paddingStart="6dp"
-                    android:paddingTop="6dp"
-                    android:paddingEnd="6dp"
-                    android:paddingBottom="6dp"
-                    android:stateListAnimator="@null"
-                    android:text="@string/boost_dns_google"
-                    android:textAllCaps="false"
-                    android:textColor="@color/fiesta_ink"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
-            </LinearLayout>
-
-            <TextView
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="4dp"
-                android:text="@string/boost_dns_note"
-                android:textColor="@color/fiesta_muted"
-                android:textSize="12sp" />
 
             <Button
                 android:id="@+id/btnToggleAutoLaunch"
@@ -567,24 +482,6 @@
                 android:paddingBottom="6dp"
                 android:stateListAnimator="@null"
                 android:text="@string/boost_btn_compile"
-                android:textAllCaps="false"
-                android:textColor="@color/fiesta_ink"
-                android:textSize="13sp"
-                android:textStyle="bold" />
-
-            <Button
-                android:id="@+id/btnReadTelemetry"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:layout_marginTop="6dp"
-                android:background="@drawable/bg_mode_unselected"
-                android:minHeight="48dp"
-                android:paddingStart="10dp"
-                android:paddingTop="6dp"
-                android:paddingEnd="10dp"
-                android:paddingBottom="6dp"
-                android:stateListAnimator="@null"
-                android:text="@string/boost_btn_telemetry"
                 android:textAllCaps="false"
                 android:textColor="@color/fiesta_ink"
                 android:textSize="13sp"

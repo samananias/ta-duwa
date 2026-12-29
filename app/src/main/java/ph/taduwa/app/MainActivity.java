@@ -39,20 +39,13 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private static final int REQUEST_POST_NOTIFICATIONS = 1002;
     private static final int REQUEST_RECORD_AUDIO = 1003;
     private static final String KEY_STUDIO_OPEN = "taduwa_studio_open";
-    private static final String KEY_DEVICE_DETAILS_OPEN = "taduwa_device_details_open";
     private static final String KEY_AUDIO_OPEN = "taduwa_audio_open";
     private static final String KEY_PENDING_RECORDING = "pending_recording";
     private static final String KEY_PENDING_GAME = "pending_game";
     private static final String KEY_NOTIFICATION_PROMPT = "notification_prompt_requested";
 
     private TextView tvHeaderStatusPill;
-    private TextView tvReadyRam;
-    private TextView tvReadyThermal;
-    private TextView tvReadyDisplay;
-    private TextView tvReadyNetwork;
     private TextView tvReadyAdvisory;
-    private TextView btnToggleDeviceDetails;
-    private LinearLayout layoutDeviceDetailsBody;
     private TextView btnToggleStudio;
     private LinearLayout layoutStudioBody;
     private TextView btnToggleAudio;
@@ -94,13 +87,70 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private boolean preferLandscape = true;
     private boolean showPopIcon = true;
     private boolean studioOpen = false;
-    private boolean deviceDetailsOpen = false;
     private boolean audioOpen = false;
     private boolean selectedGameAvailable;
     private SmartRecordingProfileSelector.AndroidAvcEncoderChecker codecChecker;
     private SmartRecordingProfileSelector.RecordingProfile resolvedProfile;
     private boolean notificationPromptRequested = false;
-    private boolean launchInProgress;
+    private PendingLaunch pendingLaunch;
+
+    // Retain only the launch decision across rotation. Never retain the capture consent intent.
+    private static final class PendingLaunch {
+        final String game;
+        final BoostLaunchWindow window;
+        final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+        final Runnable timeout = this::tryLaunch;
+        MainActivity owner;
+
+        PendingLaunch(String game, long deadline) {
+            this.game = game;
+            window = new BoostLaunchWindow(android.os.SystemClock::elapsedRealtime,
+                    Math.max(0L, deadline - android.os.SystemClock.elapsedRealtime()));
+            main.postDelayed(timeout, window.remainingMs());
+        }
+
+        void tryLaunch() {
+            MainActivity activity = owner;
+            if (!window.claimWhenAttached(activity != null && !activity.isFinishing()
+                    && !activity.isDestroyed() && !activity.isChangingConfigurations())) return;
+            main.removeCallbacks(timeout);
+            owner = null;
+            activity.pendingLaunch = null;
+            activity.syncRecordingButtons();
+            if (!activity.gameHub.launchGame(activity, game)) activity.showUnavailableGame(game);
+        }
+
+        void start(MainActivity activity, Intent recording, long deadline) {
+            if (recording != null) {
+                window.waitForRecorder();
+                recording.putExtra(RecordingRequest.DEADLINE, deadline);
+                recording.putExtra(RecordingRequest.RECEIVER, new android.os.ResultReceiver(main) {
+                    @Override protected void onReceiveResult(int code, Bundle data) {
+                        window.recorderFinished();
+                        tryLaunch();
+                    }
+                });
+                try {
+                    activity.startForegroundService(recording);
+                } catch (RuntimeException ex) {
+                    window.recorderFinished();
+                    ScreenRecordingService.rememberFailure(activity);
+                }
+            }
+            activity.boostManager.applyPreLaunchBoostIfEnabled(game,
+                    activity.getString(recording == null ? R.string.btn_launch_mlbb : R.string.btn_record_and_launch),
+                    window, () -> {
+                window.boostFinished();
+                tryLaunch();
+            });
+        }
+    }
+
+    @Override
+    public Object onRetainNonConfigurationInstance() {
+        return pendingLaunch;
+    }
+
     private ShizukuBoostManager boostManager;
     private final ShizukuBoostManager.StateListener shizukuStateListener = this::updateGameBoostBanner;
     private final ShizukuBoostManager.SessionListener boostSessionListener =
@@ -116,18 +166,17 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         setContentView(R.layout.activity_main);
         if (savedInstanceState != null) {
             studioOpen = savedInstanceState.getBoolean(KEY_STUDIO_OPEN, false);
-            deviceDetailsOpen = savedInstanceState.getBoolean(KEY_DEVICE_DETAILS_OPEN, false);
             audioOpen = savedInstanceState.getBoolean(KEY_AUDIO_OPEN, false);
             pendingRecording = GamePreset.deserialize(savedInstanceState.getString(KEY_PENDING_RECORDING));
             pendingLaunchPackage = savedInstanceState.getString(KEY_PENDING_GAME);
             notificationPromptRequested = savedInstanceState.getBoolean(KEY_NOTIFICATION_PROMPT);
         }
 
+        pendingLaunch = (PendingLaunch) getLastNonConfigurationInstance();
         applySystemBarInsetsTo(findViewById(R.id.layoutMainContent));
         bindViews();
         gameHub = GameHubStore.getInstance(this);
         showPopIcon = ScreenRecordingService.loadShowPopIconPref(this);
-        codecChecker = new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
         boostManager = ShizukuBoostManager.getInstance(this);
         boostManager.ensureInitialized();
 
@@ -140,7 +189,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     protected void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putBoolean(KEY_STUDIO_OPEN, studioOpen);
-        outState.putBoolean(KEY_DEVICE_DETAILS_OPEN, deviceDetailsOpen);
         outState.putBoolean(KEY_AUDIO_OPEN, audioOpen);
         outState.putString(KEY_PENDING_RECORDING, pendingRecording == null ? null : pendingRecording.serialize());
         outState.putString(KEY_PENDING_GAME, pendingLaunchPackage);
@@ -154,11 +202,25 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         boostManager.addStateListener(shizukuStateListener);
         boostManager.addSessionListener(boostSessionListener);
         boostManager.evaluateAutoRestoreNow();
+        if (pendingLaunch != null) {
+            pendingLaunch.owner = this;
+            pendingLaunch.tryLaunch();
+            return;
+        }
         refreshGameSelection();
+        if (gameHub.consumeThermalAdvice(selectedGame.packageName)) {
+            tvGamePresetSummary.append("\n" + getString(R.string.thermal_advice));
+        }
+        if (ScreenRecordingService.consumeFailure(this)) {
+            tvRecordingStatus.setText(R.string.recording_start_failed);
+        }
+        String outcome = boostManager.consumeOutcome();
+        if (!outcome.isEmpty()) tvGamePresetSummary.append("\n" + outcome);
     }
 
     @Override
     protected void onPause() {
+        if (pendingLaunch != null) pendingLaunch.owner = null;
         if (boostManager != null) {
             boostManager.removeStateListener(shizukuStateListener);
             boostManager.removeSessionListener(boostSessionListener);
@@ -221,13 +283,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
 
     private void bindViews() {
         tvHeaderStatusPill = findViewById(R.id.tvHeaderStatusPill);
-        tvReadyRam = findViewById(R.id.tvReadyRam);
-        tvReadyThermal = findViewById(R.id.tvReadyThermal);
-        tvReadyDisplay = findViewById(R.id.tvReadyDisplay);
-        tvReadyNetwork = findViewById(R.id.tvReadyNetwork);
         tvReadyAdvisory = findViewById(R.id.tvReadyAdvisory);
-        btnToggleDeviceDetails = findViewById(R.id.btnToggleDeviceDetails);
-        layoutDeviceDetailsBody = findViewById(R.id.layoutDeviceDetailsBody);
         btnToggleStudio = findViewById(R.id.btnToggleStudio);
         layoutStudioBody = findViewById(R.id.layoutStudioBody);
         btnToggleAudio = findViewById(R.id.btnToggleAudio);
@@ -263,18 +319,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnOpenGameBoost.setOnClickListener(v -> startActivity(new Intent(this, GameBoostActivity.class)
                 .putExtra(GameBoostActivity.EXTRA_GAME_PACKAGE, selectedGame.packageName)));
         findViewById(R.id.btnAddGames).setOnClickListener(v -> showGamePicker());
-        findViewById(R.id.btnRefreshReadiness).setOnClickListener(v -> refreshReadinessAndProfile());
-        findViewById(R.id.btnInternetSettings)
-                .setOnClickListener(v -> DeviceReadinessDiagnostics.openInternetSettings(this));
-        findViewById(R.id.btnDndSettings)
-                .setOnClickListener(v -> DeviceReadinessDiagnostics.openDndSettings(this));
-
-
-        btnToggleDeviceDetails.setOnClickListener(v -> {
-            deviceDetailsOpen = !deviceDetailsOpen;
-            updateDeviceDetailsUi();
-        });
-
         btnToggleStudio.setOnClickListener(v -> {
             studioOpen = !studioOpen;
             updateStudioDrawerUi();
@@ -307,7 +351,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnPauseResumeMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_TOGGLE_PAUSE));
         btnScreenshotMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_SCREENSHOT));
 
-        btnLaunchMlbb.setOnClickListener(v -> launchGameWithFeedback(selectedGame.packageName, R.string.btn_launch_mlbb));
+        btnLaunchMlbb.setOnClickListener(v -> launchGameWithFeedback(selectedGame.packageName));
         btnRecordAndLaunch.setOnClickListener(v -> {
             if (ScreenRecordingService.isRecordingActive()) {
                 stopRecordingService();
@@ -344,7 +388,11 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             layoutGameChips.addView(chip);
         }
         updateGameBoostBanner(boostManager.refreshState());
-        refreshReadinessAndProfile();
+        if (pendingLaunch == null) refreshRecordingProfile();
+        else {
+            selectedGameAvailable = gameHub.isPackageInstalled(selectedGame.packageName);
+            syncRecordingButtons();
+        }
     }
 
     private Drawable loadGameIcon(String packageName) {
@@ -405,24 +453,14 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                 getString(selectedGame.shouldAutoApplyBoostOnLaunch() ? R.string.hub_preset_on : R.string.hub_preset_off)));
     }
 
-    private void refreshReadinessAndProfile() {
-        DeviceReadinessDiagnostics.ReadinessReport report =
-                DeviceReadinessDiagnostics.collect(this, preferLandscape);
-        tvReadyRam.setText(report.ramSummary);
-        tvReadyThermal.setText(report.thermalSummary);
-        tvReadyDisplay.setText(getString(
-                R.string.ready_display_power_format,
-                report.displaySummary,
-                report.batterySaverSummary));
-        tvReadyNetwork.setText(report.networkSummary);
-
+    private void refreshRecordingProfile() {
+        SmartRecordingProfileSelector.DeviceSnapshot snapshot =
+                RecordingDeviceState.collect(this, preferLandscape);
         if (codecChecker == null) {
             codecChecker = new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
         }
-        resolvedProfile = SmartRecordingProfileSelector.selectProfile(
-                selectedMode,
-                report.snapshot,
-                codecChecker);
+        resolvedProfile = SmartRecordingProfileSelector.selectForAudio(
+                selectedMode, snapshot, codecChecker, selectedAudioMode);
 
         if (resolvedProfile.safetyOverrideTriggered) {
             tvReadyAdvisory.setText(getString(R.string.safety_override_note, resolvedProfile.decisionReason));
@@ -435,7 +473,9 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                 R.string.target_profile_format,
                 resolvedProfile.formatSummary(),
                 SmartRecordingProfileSelector.formatAudioLabel(selectedAudioMode),
-                resolvedProfile.inspectedCodecName));
+                resolvedProfile.hardwareVerified ? resolvedProfile.inspectedCodecName
+                        : getString(selectedAudioMode == SmartRecordingProfileSelector.AudioMode.GAME_AUDIO
+                                ? R.string.recording_unverified : R.string.recording_system_encoder)));
         updateGamePresetSummary();
 
         selectedGameAvailable = gameHub.isPackageInstalled(selectedGame.packageName);
@@ -452,19 +492,19 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private void selectMode(SmartRecordingProfileSelector.Mode mode) {
         selectedMode = mode;
         persistPreferences();
-        refreshReadinessAndProfile();
+        refreshRecordingProfile();
     }
 
     private void selectOrientation(boolean landscape) {
         preferLandscape = landscape;
         persistPreferences();
-        refreshReadinessAndProfile();
+        refreshRecordingProfile();
     }
 
     private void selectAudioMode(SmartRecordingProfileSelector.AudioMode audioMode) {
         selectedAudioMode = audioMode;
         persistPreferences();
-        refreshReadinessAndProfile();
+        refreshRecordingProfile();
     }
 
     private void handlePopIconToggleClick() {
@@ -528,15 +568,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                 tvModeExplanation.setText(R.string.mode_auto_note);
                 break;
         }
-        updateDeviceDetailsUi();
         updateStudioDrawerUi();
         updateAudioDisclosureUi();
-    }
-
-    private void updateDeviceDetailsUi() {
-        btnToggleDeviceDetails.setText(
-                deviceDetailsOpen ? R.string.device_details_open : R.string.device_details_closed);
-        layoutDeviceDetailsBody.setVisibility(deviceDetailsOpen ? View.VISIBLE : View.GONE);
     }
 
     private void updateAudioDisclosureUi() {
@@ -657,7 +690,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     }
 
     private void startRecordingRequest(boolean launchGame) {
-        if (pendingRecording == null && !launchInProgress) {
+        if (pendingRecording == null && pendingLaunch == null && !ScreenRecordingService.isCaptureBusy()) {
             pendingRecording = selectedGame;
             pendingLaunchPackage = launchGame ? selectedGame.packageName : null;
             beginRecordingConsentFlow();
@@ -736,37 +769,19 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
             return;
         }
 
-        DeviceReadinessDiagnostics.ReadinessReport report =
-                DeviceReadinessDiagnostics.collect(this, preset.preferLandscape);
-        if (codecChecker == null) {
-            codecChecker = new SmartRecordingProfileSelector.AndroidAvcEncoderChecker();
-        }
-        SmartRecordingProfileSelector.RecordingProfile profile =
-                SmartRecordingProfileSelector.selectProfile(preset.recordingMode, report.snapshot, codecChecker);
-
-        Intent startIntent = new Intent(this, ScreenRecordingService.class);
-        startIntent.setAction(ScreenRecordingService.ACTION_START);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_RESULT_CODE, resultCode);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_RESULT_DATA, data);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_WIDTH, profile.width);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_HEIGHT, profile.height);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_FPS, profile.fps);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_BITRATE, profile.bitrateBps);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_BASELINE, profile.preferBaselineProfile);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_AUDIO_MODE, preset.audioMode.name());
-        startIntent.putExtra(ScreenRecordingService.EXTRA_CODEC_NAME, profile.inspectedCodecName);
-        startIntent.putExtra(ScreenRecordingService.EXTRA_SHOW_POP_ICON, showPopIcon);
-        try {
-            startForegroundService(startIntent);
-        } catch (RuntimeException ex) {
-            tvRecordingStatus.setText(getString(R.string.recording_error, ex.getMessage()));
-            return;
-        }
-
+        long deadline = android.os.SystemClock.elapsedRealtime() + ShizukuBoostManager.PRE_LAUNCH_TIMEOUT_MS;
+        Intent startIntent = RecordingRequest.create(this, resultCode, data, preset,
+                preset.audioMode, showPopIcon);
         if (launchPackage != null) {
             codecChecker = null;
             resolvedProfile = null;
-            launchGameWithFeedback(launchPackage, R.string.btn_record_and_launch);
+            launchGameWithFeedback(launchPackage, startIntent, deadline);
+        } else {
+            try {
+                startForegroundService(startIntent);
+            } catch (RuntimeException ex) {
+                tvRecordingStatus.setText(R.string.recording_start_failed);
+            }
         }
     }
 
@@ -789,26 +804,24 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         }
     }
 
-    private void launchGameWithFeedback(String packageName, int source) {
-        if (launchInProgress) {
+    private void launchGameWithFeedback(String packageName) {
+        launchGameWithFeedback(packageName, null,
+                android.os.SystemClock.elapsedRealtime() + ShizukuBoostManager.PRE_LAUNCH_TIMEOUT_MS);
+    }
+
+    private void launchGameWithFeedback(String packageName, Intent recording, long deadline) {
+        if (pendingLaunch != null) {
             return;
         }
         if (!gameHub.isPackageInstalled(packageName)) {
             showUnavailableGame(packageName);
             return;
         }
-        launchInProgress = true;
+        pendingLaunch = new PendingLaunch(packageName, deadline);
+        // Record & Play starts from onActivityResult before the next onResume.
+        if (recording == null) pendingLaunch.owner = this;
         syncRecordingButtons();
-        boostManager.applyPreLaunchBoostIfEnabled(packageName, getString(source), () -> {
-            launchInProgress = false;
-            if (isFinishing() || isDestroyed()) {
-                return;
-            }
-            syncRecordingButtons();
-            if (!gameHub.launchGame(this, packageName)) {
-                showUnavailableGame(packageName);
-            }
-        });
+        pendingLaunch.start(this, recording, deadline);
     }
 
     private void showUnavailableGame(String packageName) {
@@ -835,7 +848,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                     : R.string.btn_record_only_missing);
         }
 
-        btnLaunchMlbb.setEnabled(selectedGameAvailable && !launchInProgress);
+        btnLaunchMlbb.setEnabled(selectedGameAvailable && pendingLaunch == null);
         if (!selectedGameAvailable) {
             btnLaunchMlbb.setText(R.string.btn_play_only_unavailable);
         } else {
@@ -876,7 +889,9 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     @Override
     public void onRecordingStopped(String savedDisplayName, boolean stoppedExternally) {
         syncRecordingButtons();
-        if (stoppedExternally) {
+        if (savedDisplayName == null) {
+            tvRecordingStatus.setText(R.string.recording_not_saved);
+        } else if (stoppedExternally) {
             tvRecordingStatus.setText(R.string.recording_stopped_external);
         } else {
             tvRecordingStatus.setText(getString(R.string.recording_stopped_saved, savedDisplayName));

@@ -15,6 +15,14 @@ final class BoostLaunchGate {
         this.deadline = clock.getAsLong() + budgetMs;
     }
 
+    long remainingMs() {
+        return Math.max(0L, deadline - clock.getAsLong());
+    }
+
+    synchronized boolean isFinished() {
+        return finished;
+    }
+
     synchronized boolean canApply() {
         return !finished && clock.getAsLong() < deadline;
     }

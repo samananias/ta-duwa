@@ -40,16 +40,11 @@ public class GameBoostActivity extends Activity
     private Button btnToggleQuietBg;
     private Button btnKeepAliveApps;
     private Button btnToggleAutoDnd;
-    private Button btnToggleNetBoost;
-    private Button btnDnsDefault;
-    private Button btnDnsCloudflare;
-    private Button btnDnsGoogle;
     private Button btnToggleAutoLaunch;
     private Button btnToggleAutoRestore;
     private Button btnApplyBoost;
     private Button btnResetBoost;
     private Button btnCompileMlbb;
-    private Button btnReadTelemetry;
     private TextView tvBoostLog;
     private TextView tvLastBoostLaunch;
     private String commandTargetPackage;
@@ -58,10 +53,8 @@ public class GameBoostActivity extends Activity
     private Button btnVerifyBoost;
 
     private GameBoostCommands.BoostProfile selectedProfile = GameBoostCommands.BoostProfile.OFF;
-    private GameBoostCommands.DnsPreset selectedDns = GameBoostCommands.DnsPreset.DEFAULT;
-    private boolean quietBg = true;
+    private boolean quietBg;
     private boolean autoDnd = true;
-    private boolean networkBoost = true;
     private boolean autoApplyOnLaunch = true;
     private boolean autoRestore = true;
     private Set<String> keepAlivePackages = new HashSet<>();
@@ -120,6 +113,7 @@ public class GameBoostActivity extends Activity
         super.onPause();
     }
 
+
     private void bindViews() {
         tvBoostStatusPill = findViewById(R.id.tvBoostStatusPill);
         tvShizukuDetail = findViewById(R.id.tvShizukuDetail);
@@ -133,16 +127,11 @@ public class GameBoostActivity extends Activity
         btnToggleQuietBg = findViewById(R.id.btnToggleQuietBg);
         btnKeepAliveApps = findViewById(R.id.btnKeepAliveApps);
         btnToggleAutoDnd = findViewById(R.id.btnToggleAutoDnd);
-        btnToggleNetBoost = findViewById(R.id.btnToggleNetBoost);
-        btnDnsDefault = findViewById(R.id.btnDnsDefault);
-        btnDnsCloudflare = findViewById(R.id.btnDnsCloudflare);
-        btnDnsGoogle = findViewById(R.id.btnDnsGoogle);
         btnToggleAutoLaunch = findViewById(R.id.btnToggleAutoLaunch);
         btnToggleAutoRestore = findViewById(R.id.btnToggleAutoRestore);
         btnApplyBoost = findViewById(R.id.btnApplyBoost);
         btnResetBoost = findViewById(R.id.btnResetBoost);
         btnCompileMlbb = findViewById(R.id.btnCompileMlbb);
-        btnReadTelemetry = findViewById(R.id.btnReadTelemetry);
         tvBoostLog = findViewById(R.id.tvBoostLog);
         tvLastBoostLaunch = findViewById(R.id.tvLastBoostLaunch);
         tvBoostTargetGame = findViewById(R.id.tvBoostTargetGame);
@@ -162,7 +151,12 @@ public class GameBoostActivity extends Activity
         btnBoostGpu85.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.SMOOTH_GPU_85));
         btnBoostGpu75.setOnClickListener(v -> selectProfile(GameBoostCommands.BoostProfile.MAX_COOLING_75));
 
+        findViewById(R.id.btnCloseApps).setOnClickListener(v -> showClosePicker());
         btnToggleQuietBg.setOnClickListener(v -> {
+            if (targetGame.closePackages.isEmpty()) {
+                showClosePicker();
+                return;
+            }
             quietBg = !quietBg;
             savePrefsAndUpdateUi();
         });
@@ -171,17 +165,9 @@ public class GameBoostActivity extends Activity
             autoDnd = !autoDnd;
             savePrefsAndUpdateUi();
         });
-        btnToggleNetBoost.setOnClickListener(v -> {
-            networkBoost = !networkBoost;
-            savePrefsAndUpdateUi();
-        });
-
-        btnDnsDefault.setOnClickListener(v -> selectDns(GameBoostCommands.DnsPreset.DEFAULT));
-        btnDnsCloudflare.setOnClickListener(v -> selectDns(GameBoostCommands.DnsPreset.CLOUDFLARE));
-        btnDnsGoogle.setOnClickListener(v -> selectDns(GameBoostCommands.DnsPreset.GOOGLE));
-
         btnToggleAutoLaunch.setOnClickListener(v -> {
             autoApplyOnLaunch = !autoApplyOnLaunch;
+            if (autoApplyOnLaunch) offerNotifications();
             savePrefsAndUpdateUi();
         });
         btnToggleAutoRestore.setOnClickListener(v -> {
@@ -190,16 +176,28 @@ public class GameBoostActivity extends Activity
             updateProfileAndToggleUi();
         });
 
-        btnApplyBoost.setOnClickListener(v -> runCommand(
-                () -> boostManager.applyMatchBoost(targetGame.packageName, this::onCommandComplete)));
+        btnApplyBoost.setOnClickListener(v -> {
+            offerNotifications();
+            runCommand(() -> boostManager.applyMatchBoost(targetGame.packageName, this::onCommandComplete));
+        });
         btnResetBoost.setOnClickListener(v -> runCommand(
                 () -> boostManager.restoreSessionTweaks(this::onCommandComplete)));
         btnVerifyBoost.setOnClickListener(v -> runCommand(
                 () -> boostManager.verifyCurrentBoost(targetGame.packageName, this::onCommandComplete)));
         btnCompileMlbb.setOnClickListener(v -> runCommand(
                 () -> boostManager.compileGameForSpeed(targetGame.packageName, this::onCommandComplete)));
-        btnReadTelemetry.setOnClickListener(v -> runCommand(
-                () -> boostManager.readLiveTelemetry(targetGame.packageName, this::onCommandComplete)));
+    }
+
+    private void offerNotifications() {
+        if (android.os.Build.VERSION.SDK_INT < 33
+                || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                    == android.content.pm.PackageManager.PERMISSION_GRANTED
+                || getPreferences(MODE_PRIVATE).getBoolean("restore_prompt", false)) return;
+        getPreferences(MODE_PRIVATE).edit().putBoolean("restore_prompt", true).apply();
+        new AlertDialog.Builder(this).setMessage(R.string.boost_notification_offer)
+                .setPositiveButton(android.R.string.ok, (dialog, which) -> requestPermissions(
+                        new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 2003))
+                .setNegativeButton(android.R.string.cancel, null).show();
     }
 
     private void handleShizukuPrimaryAction() {
@@ -225,15 +223,11 @@ public class GameBoostActivity extends Activity
         savePrefsAndUpdateUi();
     }
 
-    private void selectDns(GameBoostCommands.DnsPreset preset) {
-        selectedDns = preset;
-        savePrefsAndUpdateUi();
-    }
-
     private void savePrefsAndUpdateUi() {
         targetGame = gameHub.getPreset(targetGame.packageName).withBoostSettings(
-                selectedProfile, quietBg, autoDnd, networkBoost, selectedDns, autoApplyOnLaunch);
+                selectedProfile, quietBg, autoDnd, autoApplyOnLaunch);
         gameHub.savePreset(targetGame);
+        quietBg = targetGame.quietBg;
         updateProfileAndToggleUi();
     }
 
@@ -242,10 +236,8 @@ public class GameBoostActivity extends Activity
         tvBoostLog.setText(R.string.boost_log_idle);
         updateLastBoostLaunch();
         selectedProfile = targetGame.boostProfile;
-        selectedDns = targetGame.dnsPreset;
         quietBg = targetGame.quietBg;
         autoDnd = targetGame.autoDnd;
-        networkBoost = targetGame.networkBoost;
         autoApplyOnLaunch = targetGame.autoApplyOnLaunch;
         tvBoostTargetGame.setText(getString(R.string.boost_target_game, targetGame.displayName));
         updateProfileAndToggleUi();
@@ -271,6 +263,45 @@ public class GameBoostActivity extends Activity
                 })
                 .setNegativeButton(android.R.string.cancel, null)
                 .show();
+    }
+
+    private void showClosePicker() {
+        List<GameBoostCommands.KeepAliveApp> candidates = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        GamePreset game = targetGame;
+        for (GameBoostCommands.KeepAliveApp app : GameBoostCommands.KEEP_ALIVE_CANDIDATES) {
+            if (GameBoostCommands.isClosingCandidate(app.packageName, game.packageName)
+                    && !keepAlivePackages.contains(app.packageName)
+                    && gameHub.isPackageInstalled(app.packageName)) {
+                candidates.add(app);
+                labels.add(app.label);
+            }
+        }
+        boolean[] checked = new boolean[labels.size()];
+        for (int i = 0; i < checked.length; i++) {
+            checked[i] = game.closePackages.contains(candidates.get(i).packageName);
+        }
+        AlertDialog.Builder builder = new AlertDialog.Builder(this)
+                .setTitle(R.string.boost_close_title)
+                .setNegativeButton(android.R.string.cancel, null);
+        if (labels.isEmpty()) {
+            builder.setMessage(R.string.boost_no_candidates);
+        } else {
+            builder.setMultiChoiceItems(labels.toArray(new String[0]), checked,
+                    (dialog, which, selected) -> checked[which] = selected);
+        }
+        builder.setPositiveButton(android.R.string.ok, (dialog, which) -> {
+            if (!game.packageName.equals(targetGame.packageName)) return;
+            Set<String> choices = new HashSet<>();
+            for (int i = 0; i < checked.length; i++) {
+                if (checked[i]) choices.add(candidates.get(i).packageName);
+            }
+            targetGame = gameHub.getPreset(game.packageName).withClosePackages(choices)
+                    .withBoostSettings(selectedProfile, !choices.isEmpty(), autoDnd, autoApplyOnLaunch);
+            gameHub.savePreset(targetGame);
+            quietBg = targetGame.quietBg;
+            updateProfileAndToggleUi();
+        }).show();
     }
 
     private void showKeepAlivePickerDialog() {
@@ -363,6 +394,8 @@ public class GameBoostActivity extends Activity
                 break;
         }
 
+        ((Button) findViewById(R.id.btnCloseApps)).setText(
+                getString(R.string.boost_close_count, targetGame.closePackages.size()));
         btnToggleQuietBg.setText(
                 quietBg ? R.string.boost_toggle_quiet_bg_on : R.string.boost_toggle_quiet_bg_off);
         MainActivity.styleSelectableButton(btnToggleQuietBg, quietBg);
@@ -372,16 +405,6 @@ public class GameBoostActivity extends Activity
                 autoDnd ? R.string.boost_toggle_auto_dnd_on : R.string.boost_toggle_auto_dnd_off);
         MainActivity.styleSelectableButton(btnToggleAutoDnd, autoDnd);
 
-        btnToggleNetBoost.setText(
-                networkBoost ? R.string.boost_toggle_net_on : R.string.boost_toggle_net_off);
-        MainActivity.styleSelectableButton(btnToggleNetBoost, networkBoost);
-
-        MainActivity.styleSelectableButton(
-                btnDnsDefault, selectedDns == GameBoostCommands.DnsPreset.DEFAULT);
-        MainActivity.styleSelectableButton(
-                btnDnsCloudflare, selectedDns == GameBoostCommands.DnsPreset.CLOUDFLARE);
-        MainActivity.styleSelectableButton(
-                btnDnsGoogle, selectedDns == GameBoostCommands.DnsPreset.GOOGLE);
 
         btnToggleAutoLaunch.setText(
                 autoApplyOnLaunch ? R.string.boost_toggle_auto_launch_on : R.string.boost_toggle_auto_launch_off);
@@ -459,6 +482,11 @@ public class GameBoostActivity extends Activity
             pillTextRes = R.string.boost_pill_restore_pending;
             pillFillRes = R.color.fiesta_warning;
             tvShizukuDetail.setText(R.string.boost_restore_pending);
+        } else if (boostManager.isMonitorUnavailable()) {
+            tvShizukuDetail.setText(R.string.boost_monitor_unavailable);
+        }
+        if (boostManager.isBoostActive() && !boostManager.hasRestoreNotification()) {
+            tvShizukuDetail.append(getString(R.string.boost_restore_in_app));
         }
         tvBoostStatusPill.setText(pillTextRes);
         Drawable bg = tvBoostStatusPill.getBackground();
@@ -507,8 +535,7 @@ public class GameBoostActivity extends Activity
         setActionEnabled(btnBoostGpu75, !commandRunning);
         setActionEnabled(btnVerifyBoost, ready && active && targetGame.packageName.equals(boostManager.getBoostedPackage())
                 && !boostManager.isRestorePending());
-        setActionEnabled(btnCompileMlbb, targetReady);
-        setActionEnabled(btnReadTelemetry, targetReady);
+        setActionEnabled(btnCompileMlbb, targetReady && !active && !ScreenRecordingService.isCaptureBusy());
         setActionEnabled(btnSwitchBoostGame, !commandRunning && gameHub.getHubGames().size() > 1);
         btnShizukuAction.setEnabled(!commandRunning);
     }
