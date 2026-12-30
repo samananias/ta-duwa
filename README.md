@@ -112,6 +112,15 @@ Select **Mobile Legends: Bang Bang** in Play Hub. You don't need to add or insta
 3. **Quick Restore:** While boost is active, open the Floating Pop Icon during a recording and tap **Restore**. On a separate boosted run, try **Restore Tweaks** in the Game Boost notification (allow notifications if needed). Either action should end the boost and return the settings it changed to their pre-boost values. If a shortcut isn't available, use **Restore Tweaks** in Game Boost.
 4. **Auto-restore:** Select a non-Off Boost profile again. Turn on **Restore after leaving game** and **Auto-apply when tapping Play in Play Hub**, then launch Mobile Legends from TaDuwa. Briefly switch out and return before a minute is up; boost should stay active. Leave the game in the background for about a minute, then check that the boost notification cleared and the original Game Mode and DND settings are restored. This uses foreground detection, not the end-of-match screen. If restore is pending, reconnect Shizuku and reopen TaDuwa.
 
+### Mic check with Mobile Legends (unreleased)
+
+Android can give the microphone to game voice chat and send silence to TaDuwa. The recorder checks Android's mic status. It cannot tell whether your voice is loud enough or guarantee that two apps can share the mic.
+
+1. Choose **Mic / Speaker**, allow audio, and start recording with voice chat off. Say "before" aloud.
+2. Enable voice chat and say "during". If Android silences TaDuwa, check for one warning, **MIC OFF** on the Pop Icon, and a warning in the recording notification. Video should continue. Check that your teammates can still hear you.
+3. Disable voice chat and say "after". If Android restores mic access, the live warning should clear. Pause, resume, then stop and return to TaDuwa. Check for a saved clip warning if Android reported a mic interruption. Play the clip and compare all three phrases.
+4. Repeat with voice chat already active before recording. Also check denied audio permission, intentional **Mute**, and **Game Audio**. Only denied permission should trigger the **NO AUDIO** permission warning.
+
 ### ADB helper
 
 Connect a physical Android device with **USB Debugging** enabled and accept the RSA prompt:

@@ -213,6 +213,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         }
         if (ScreenRecordingService.consumeFailure(this)) {
             tvRecordingStatus.setText(R.string.recording_start_failed);
+        } else if (!ScreenRecordingService.isCaptureBusy()) {
+            showSavedAudioWarning();
         }
         String outcome = boostManager.consumeOutcome();
         if (!outcome.isEmpty()) tvGamePresetSummary.append("\n" + outcome);
@@ -746,9 +748,6 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         } else if (requestCode == REQUEST_RECORD_AUDIO) {
             boolean granted = grantResults.length > 0 && grantResults[0] == PackageManager.PERMISSION_GRANTED;
             if (!granted) {
-                pendingRecording = pendingRecording.withRecordingSettings(
-                        pendingRecording.recordingMode, pendingRecording.preferLandscape,
-                        SmartRecordingProfileSelector.AudioMode.MUTE);
                 tvRecordingStatus.setText(R.string.recording_audio_denied_fallback);
             }
             requestFreshScreenCaptureConsent();
@@ -770,8 +769,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         }
 
         long deadline = android.os.SystemClock.elapsedRealtime() + ShizukuBoostManager.PRE_LAUNCH_TIMEOUT_MS;
-        Intent startIntent = RecordingRequest.create(this, resultCode, data, preset,
-                preset.audioMode, showPopIcon);
+        Intent startIntent = RecordingRequest.create(this, resultCode, data, preset, showPopIcon);
         if (launchPackage != null) {
             codecChecker = null;
             resolvedProfile = null;
@@ -869,6 +867,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
                     ScreenRecordingService.getActiveWidth(),
                     ScreenRecordingService.getActiveHeight(),
                     ScreenRecordingService.getActiveFps()));
+            int status = ScreenRecordingService.micStatusText();
+            if (!paused && status != 0) tvRecordingStatus.append("\n" + getString(status));
         }
 
         btnToggleRecording.setText(active ? R.string.btn_stop_recording : R.string.btn_start_recording);
@@ -878,6 +878,11 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
 
     @Override
     public void onRecordingStarted(int width, int height, int fps) {
+        syncRecordingButtons();
+    }
+
+    @Override
+    public void onRecordingAudioChanged() {
         syncRecordingButtons();
     }
 
@@ -896,6 +901,12 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         } else {
             tvRecordingStatus.setText(getString(R.string.recording_stopped_saved, savedDisplayName));
         }
+        if (savedDisplayName != null && hasWindowFocus()) showSavedAudioWarning();
+    }
+
+    private void showSavedAudioWarning() {
+        String warning = ScreenRecordingService.consumeSavedAudioWarning(this);
+        if (warning != null) tvRecordingStatus.setText(warning);
     }
 
     @Override

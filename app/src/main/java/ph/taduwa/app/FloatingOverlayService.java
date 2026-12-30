@@ -51,6 +51,13 @@ public class FloatingOverlayService extends Service {
         });
     }
 
+    static void updateMicStatus() {
+        FloatingOverlayService live = activeInstance;
+        if (live != null && live.overlay != null && live.overlay.isShowing()) {
+            live.overlay.updateMicStatus();
+        }
+    }
+
     static void updatePaused(boolean paused) {
         FloatingOverlayService live = activeInstance;
         if (live != null) live.handleOverlayAction(ACTION_UPDATE_PAUSED, paused, false);

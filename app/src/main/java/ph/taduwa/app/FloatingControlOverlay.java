@@ -66,6 +66,7 @@ public final class FloatingControlOverlay {
 
     private LinearLayout rootView;
     private LinearLayout collapsedBadge;
+    private TextView audioWarning;
     private LinearLayout idleExpandedPanel;
     private LinearLayout activeExpandedPanel;
     private LinearLayout idleRestoreButton;
@@ -208,6 +209,7 @@ public final class FloatingControlOverlay {
         }
         rootView = null;
         collapsedBadge = null;
+        audioWarning = null;
         idleExpandedPanel = null;
         activeExpandedPanel = null;
         idleRestoreButton = null;
@@ -310,6 +312,13 @@ public final class FloatingControlOverlay {
 
         collapsedReticleDrawable = new BracketReticleDrawable(limeColor, inkColor);
         collapsedBadge.addView(createDrawableView(dp(32), collapsedReticleDrawable));
+        audioWarning = new TextView(context);
+        audioWarning.setGravity(Gravity.CENTER);
+        audioWarning.setTextColor(inkColor);
+        audioWarning.setTextSize(11f);
+        audioWarning.setTypeface(Typeface.DEFAULT_BOLD);
+        audioWarning.setVisibility(View.GONE);
+        collapsedBadge.addView(audioWarning);
         rootView.addView(collapsedBadge);
 
         // 2. Idle expanded panel: [● Record] [—]
@@ -585,6 +594,15 @@ public final class FloatingControlOverlay {
         return view;
     }
 
+    void updateMicStatus() {
+        applyStateVisuals();
+        updateTimerText();
+    }
+
+    private int warningBadge() {
+        return overlayState == OverlayState.RECORDING ? ScreenRecordingService.audioWarningBadge() : 0;
+    }
+
     private void applyStateVisuals() {
         boolean isPaused = overlayState == OverlayState.PAUSED;
         int bullseye = overlayState == OverlayState.IDLE
@@ -597,10 +615,14 @@ public final class FloatingControlOverlay {
             expandedReticleDrawable.setBullseyeColor(bullseye);
         }
         if (collapsedBadge != null) {
-            collapsedBadge.setContentDescription(context.getString(
-                    overlayState == OverlayState.IDLE
-                            ? R.string.fiesta_pop_cd_idle
-                            : R.string.fiesta_pop_cd_collapsed));
+            int badge = warningBadge();
+            collapsedBadge.getChildAt(0).setVisibility(badge == 0 ? View.VISIBLE : View.GONE);
+            audioWarning.setVisibility(badge == 0 ? View.GONE : View.VISIBLE);
+            if (badge != 0) audioWarning.setText(badge);
+            String description = context.getString(overlayState == OverlayState.IDLE
+                    ? R.string.fiesta_pop_cd_idle : R.string.fiesta_pop_cd_collapsed);
+            collapsedBadge.setContentDescription(badge == 0 ? description
+                    : description + ". " + context.getString(badge));
         }
         if (pauseButtonBg != null) {
             pauseButtonBg.setColor(isPaused ? limeColor : amberColor);
@@ -875,6 +897,8 @@ public final class FloatingControlOverlay {
         long minutes = elapsedSec / 60L;
         long seconds = elapsedSec % 60L;
         String formatted = context.getString(R.string.fiesta_pop_timer_format, minutes, seconds);
+        int badge = warningBadge();
+        if (badge != 0) formatted += "\n" + context.getString(badge).replace('\n', ' ');
         timerText.setText(formatted);
         timerText.setContentDescription(context.getString(R.string.fiesta_pop_cd_timer, formatted));
     }

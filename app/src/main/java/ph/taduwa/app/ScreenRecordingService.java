@@ -18,6 +18,8 @@ import android.graphics.Bitmap;
 import android.graphics.PixelFormat;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
+import android.media.AudioManager;
+import android.media.AudioRecordingConfiguration;
 import android.media.Image;
 import android.media.ImageReader;
 import android.media.MediaCodecInfo;
@@ -45,6 +47,9 @@ import java.io.IOException;
 import java.io.OutputStream;
 import java.lang.ref.WeakReference;
 import java.nio.ByteBuffer;
+import java.util.List;
+
+import ph.taduwa.app.RecordingSessionState.MicStatus;
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.Locale;
@@ -71,6 +76,7 @@ public class ScreenRecordingService extends Service {
     private static final String PREFS_NAME = "taduwa_prefs";
     private static final String KEY_MODE = "mode";
     private static final String KEY_LANDSCAPE = "prefer_landscape";
+    private static final String SAVED_AUDIO_WARNING = "saved_audio_warning";
     private static final String KEY_AUDIO_MODE = "audio_mode";
     private static final String KEY_SHOW_POP_ICON = "show_pop_icon";
 
@@ -81,6 +87,8 @@ public class ScreenRecordingService extends Service {
 
     public interface RecordingStateListener {
         void onRecordingStarted(int width, int height, int fps);
+
+        void onRecordingAudioChanged();
 
         void onRecordingPausedChanged(boolean paused);
 
@@ -114,6 +122,13 @@ public class ScreenRecordingService extends Service {
         context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit().putBoolean("capture_failed", true).apply();
     }
 
+    static String consumeSavedAudioWarning(Context context) {
+        SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
+        String text = prefs.getString(SAVED_AUDIO_WARNING, null);
+        if (text != null) prefs.edit().remove(SAVED_AUDIO_WARNING).apply();
+        return text;
+    }
+
     static boolean consumeFailure(Context context) {
         SharedPreferences prefs = context.getSharedPreferences(PREFS_NAME, MODE_PRIVATE);
         if (!prefs.getBoolean("capture_failed", false)) return false;
@@ -132,6 +147,7 @@ public class ScreenRecordingService extends Service {
     private VirtualDisplay virtualDisplay;
     private Surface activeCaptureSurface;
     private MediaRecorder mediaRecorder;
+    private AudioManager.AudioRecordingCallback micCallback;
     private InternalGameAudioRecorder internalAudioRecorder;
     private ParcelFileDescriptor outputPfd;
     private Uri outputUri;
@@ -300,12 +316,16 @@ public class ScreenRecordingService extends Service {
                 startCaptureSession(id, resultCode, resultData, profile.inspectedCodecName,
                         profile.width, profile.height, profile.fps, profile.bitrateBps,
                         profile.preferBaselineProfile, effectiveAudio, deadline);
-                if (SystemClock.elapsedRealtime() >= deadline || !SESSION.markStarted(id)) {
+                if (SystemClock.elapsedRealtime() >= deadline ||
+                        !SESSION.markStarted(id, requestedAudio, hasAudioPerm)) {
                     throw new IOException("Recording startup cancelled");
                 }
                 recordingPaused = false;
                 recordingActive = true;
                 started = true;
+                if (effectiveAudio == SmartRecordingProfileSelector.AudioMode.MIC) {
+                    checkMicAtStart(id, mediaRecorder);
+                }
                 acquireLowLatencyWifiLockOnWorker();
                 startThermalWatch(game);
                 MAIN_HANDLER.post(() -> {
@@ -314,6 +334,7 @@ public class ScreenRecordingService extends Service {
                     if (showPopIcon && Settings.canDrawOverlays(this)) {
                         FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SHOW_RECORDING);
                     }
+                    warnIfMuted(id);
                     notifyStarted(activeWidth, activeHeight, activeFps);
                 });
             } catch (Exception ex) {
@@ -498,7 +519,93 @@ public class ScreenRecordingService extends Service {
         if (internalAudioRecorder != null) {
             internalAudioRecorder.start(() -> requestStop(id, true, false, false));
         } else {
+            if (audioMode == SmartRecordingProfileSelector.AudioMode.MIC) {
+                watchMic(id, mediaRecorder);
+            }
             mediaRecorder.start();
+        }
+    }
+
+    // Register before start and query this recorder only. A quiet room is not a muted mic.
+    private void watchMic(long id, MediaRecorder recorder) {
+        micCallback = new AudioManager.AudioRecordingCallback() {
+            @Override public void onRecordingConfigChanged(List<AudioRecordingConfiguration> configs) {
+                if (micCallback != this || !SESSION.isActive(id) || recordingPaused) return;
+                if (readMic(id, recorder)) postMicChange(id);
+            }
+        };
+        try {
+            recorder.registerAudioRecordingCallback(capture::post, micCallback);
+        } catch (RuntimeException unsupported) {
+            // An unavailable monitor must not prevent video capture.
+            micCallback = null;
+        }
+    }
+
+    private void postMicChange(long id) {
+        MAIN_HANDLER.post(() -> {
+            if (!SESSION.isActive(id) || recordingPaused) return;
+            updateRecordingNotification(activeWidth, activeHeight, activeFps, false);
+            FloatingOverlayService.updateMicStatus();
+            warnIfMuted(id);
+            RecordingStateListener listener = listenerRef.get();
+            if (listener != null) listener.onRecordingAudioChanged();
+        });
+    }
+
+    private boolean readMic(long id, MediaRecorder recorder) {
+        try {
+            AudioRecordingConfiguration config = recorder.getActiveRecordingConfiguration();
+            return config != null && SESSION.updateMic(id, config.isClientSilenced());
+        } catch (RuntimeException unavailable) {
+            return false;
+        }
+    }
+
+    private void checkMicAtStart(long id, MediaRecorder recorder) {
+        readMic(id, recorder);
+        if (SESSION.micStatus() == MicStatus.UNKNOWN) {
+            // Some devices publish the first configuration after start() returns.
+            capture.postDelayed(() -> {
+                if (mediaRecorder != recorder || !SESSION.isActive(id) || recordingPaused
+                        || SESSION.micStatus() != MicStatus.UNKNOWN) return;
+                if (readMic(id, recorder)) postMicChange(id);
+            }, 500L);
+        }
+    }
+
+    private void stopMicWatch() {
+        if (micCallback == null) return;
+        try {
+            mediaRecorder.unregisterAudioRecordingCallback(micCallback);
+        } catch (RuntimeException ignored) {
+            // The system may already have torn down the recorder.
+        }
+        micCallback = null;
+    }
+
+    static int micStatusText() {
+        switch (SESSION.micStatus()) {
+            case SILENCED: return R.string.mic_silenced;
+            case DENIED: return R.string.recording_audio_denied_fallback;
+            case UNKNOWN: return R.string.mic_unknown;
+            case AVAILABLE: return R.string.mic_available;
+            default: return 0;
+        }
+    }
+
+    static int audioWarningBadge() {
+        switch (SESSION.micStatus()) {
+            case SILENCED: return R.string.mic_off_badge;
+            case DENIED: return R.string.audio_off_badge;
+            default: return 0;
+        }
+    }
+
+    private void warnIfMuted(long id) {
+        int text = micStatusText();
+        if (text != 0 && SESSION.takeMicWarning(id)) {
+            Toast.makeText(this, text, Toast.LENGTH_SHORT).show();
         }
     }
 
@@ -549,13 +656,18 @@ public class ScreenRecordingService extends Service {
         }
         if (!SESSION.setPaused(sessionId, nextPaused)) return;
         recordingPaused = nextPaused;
+        long id = sessionId;
+        if (!nextPaused && SESSION.micStatus() == MicStatus.UNKNOWN) {
+            checkMicAtStart(id, mediaRecorder);
+        }
         width = activeWidth;
         height = activeHeight;
         fps = activeFps;
 
         MAIN_HANDLER.post(() -> {
-            if (!SESSION.isActive(sessionId)) return;
+            if (!SESSION.isActive(id)) return;
             FloatingOverlayService.updatePaused(nextPaused);
+            if (!nextPaused) warnIfMuted(id);
             updateRecordingNotification(width, height, fps, nextPaused);
             notifyPausedChanged(nextPaused);
         });
@@ -810,6 +922,7 @@ public class ScreenRecordingService extends Service {
     }
 
     private void finishCapture(long id, boolean external, boolean fromPop, boolean dismiss) {
+        stopMicWatch();
         boolean wasActive = recordingActive;
         recordingActive = false;
         recordingPaused = false;
@@ -848,6 +961,15 @@ public class ScreenRecordingService extends Service {
         cleanupPendingMediaRow();
         outputDisplayName = null;
         String name = saved;
+        if (name != null) {
+            MicStatus issue = SESSION.savedAudioIssue(id);
+            int warning = issue == MicStatus.DENIED ? R.string.audio_saved_denied
+                    : issue == MicStatus.SILENCED ? R.string.mic_saved_gap : 0;
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+                    .putString(SAVED_AUDIO_WARNING, warning == 0 ? null
+                            : getString(R.string.recording_stopped_saved, name) + "\n" + getString(warning))
+                    .apply();
+        }
         MAIN_HANDLER.post(() -> {
             SESSION.finish(id);
             if (dismiss) {
@@ -866,6 +988,7 @@ public class ScreenRecordingService extends Service {
     }
 
     private void releaseResourcesOnWorker() {
+        stopMicWatch();
         releaseLowLatencyWifiLockOnWorker();
         activeCaptureSurface = null;
         if (virtualDisplay != null) {
@@ -1029,12 +1152,14 @@ public class ScreenRecordingService extends Service {
                 this, 1, stopIntent,
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
+        int status = fps == 0 || paused ? 0 : micStatusText();
         return new Notification.Builder(this, CHANNEL_ID)
+                .setOnlyAlertOnce(true)
                 .setSmallIcon(R.drawable.ic_stat_taduwa)
                 .setContentTitle(getString(R.string.notification_title))
                 .setContentText(fps == 0 ? getString(R.string.recording_preparing) : paused
                         ? getString(R.string.notification_text_paused)
-                        : getString(R.string.notification_text, width, height, fps))
+                        : status != 0 ? getString(status) : getString(R.string.notification_text, width, height, fps))
                 .setOngoing(true)
                 .setContentIntent(contentPending)
                 .addAction(new Notification.Action.Builder(

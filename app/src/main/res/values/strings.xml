@@ -63,6 +63,13 @@
     <string name="recording_stopped_saved">Saved to Movies/TaDuwa (%1$s).</string>
     <string name="recording_stopped_external">Recording stopped by system or lock screen.</string>
     <string name="recording_permission_denied">Screen capture permission is required to record.</string>
+    <string name="mic_silenced">Android muted the mic for TaDuwa. Game voice chat may be using it.</string>
+    <string name="mic_available">Android allows mic access.</string>
+    <string name="mic_unknown">Mic status unconfirmed.</string>
+    <string name="mic_saved_gap">Android muted the mic during recording. Some or all of your voice may be missing.</string>
+    <string name="audio_saved_denied">Saved without audio because audio permission was denied.</string>
+    <string name="mic_off_badge">MIC\nOFF</string>
+    <string name="audio_off_badge">NO\nAUDIO</string>
     <string name="recording_audio_denied_fallback">Audio permission was denied. This recording will be silent.</string>
     <string name="recording_pause_unsupported">Pause is not supported on this device encoder.</string>
     <string name="recording_error">Recording could not start: %1$s</string>

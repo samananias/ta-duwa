@@ -1,10 +1,8 @@
 package ph.taduwa.app;
 
-import android.Manifest;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.content.pm.PackageManager;
 import android.media.projection.MediaProjectionManager;
 import android.os.Bundle;
 
@@ -44,15 +42,8 @@ public class OverlayConsentActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_MEDIA_PROJECTION && resultCode == RESULT_OK && data != null) {
             GamePreset preset = GameHubStore.getInstance(this).getSelectedGame();
-            SmartRecordingProfileSelector.AudioMode audioMode = preset.audioMode;
-            if (audioMode != SmartRecordingProfileSelector.AudioMode.MUTE
-                    && checkSelfPermission(Manifest.permission.RECORD_AUDIO)
-                    != PackageManager.PERMISSION_GRANTED) {
-                audioMode = SmartRecordingProfileSelector.AudioMode.MUTE;
-            }
-
             try {
-                startForegroundService(RecordingRequest.create(this, resultCode, data, preset, audioMode, true));
+                startForegroundService(RecordingRequest.create(this, resultCode, data, preset, true));
             } catch (RuntimeException ex) {
                 android.widget.Toast.makeText(this, R.string.recording_start_failed,
                         android.widget.Toast.LENGTH_SHORT).show();

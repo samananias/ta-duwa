@@ -8,7 +8,7 @@ public class RecordingSessionStateTest {
         RecordingSessionState state = new RecordingSessionState();
         long id = state.begin();
         assertTrue(state.beginStop(id));
-        assertFalse(state.markStarted(id));
+        assertFalse(state.markStarted(id, SmartRecordingProfileSelector.AudioMode.MUTE, false));
         assertFalse(state.beginStop(id));
         state.finish(id);
         assertFalse(state.isBusy());
@@ -17,14 +17,14 @@ public class RecordingSessionStateTest {
     @Test public void oldScreenshotCannotReattachToNewSession() {
         RecordingSessionState state = new RecordingSessionState();
         long id = state.begin();
-        assertTrue(state.markStarted(id));
+        assertTrue(state.markStarted(id, SmartRecordingProfileSelector.AudioMode.MUTE, false));
         assertTrue(state.setPaused(id, true));
         assertTrue(state.beginStop(id));
         assertFalse(state.beginStop(id));
         state.finish(id);
         long next = state.begin();
-        assertFalse(state.markStarted(id));
-        assertTrue(state.markStarted(next));
+        assertFalse(state.markStarted(id, SmartRecordingProfileSelector.AudioMode.MUTE, false));
+        assertTrue(state.markStarted(next, SmartRecordingProfileSelector.AudioMode.MUTE, false));
         assertFalse(state.isActive(id));
         assertFalse(state.beginStop(id));
         state.finish(id);
