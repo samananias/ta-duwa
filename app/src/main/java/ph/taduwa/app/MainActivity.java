@@ -60,6 +60,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     private Button btnAudioMic;
     private Button btnAudioMute;
     private Button btnTogglePopIcon;
+    private Button btnSessionIcon;
     private TextView tvModeExplanation;
     private TextView tvSelectedProfile;
     private TextView tvRecordingStatus;
@@ -299,6 +300,9 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnAudioGame = findViewById(R.id.btnAudioGame);
         btnAudioMic = findViewById(R.id.btnAudioMic);
         btnAudioMute = findViewById(R.id.btnAudioMute);
+        btnSessionIcon = findViewById(R.id.btnSessionIcon);
+        btnSessionIcon.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.wantsIcon()
+                ? ScreenRecordingService.ACTION_HIDE_ICON : ScreenRecordingService.ACTION_SHOW_ICON));
         btnTogglePopIcon = findViewById(R.id.btnTogglePopIcon);
         tvModeExplanation = findViewById(R.id.tvModeExplanation);
         tvSelectedProfile = findViewById(R.id.tvSelectedProfile);
@@ -353,6 +357,8 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnPauseResumeMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_TOGGLE_PAUSE));
         btnScreenshotMain.setOnClickListener(v -> sendServiceAction(ScreenRecordingService.ACTION_SCREENSHOT));
 
+        findViewById(R.id.btnLive).setOnClickListener(v ->
+                startActivity(new Intent(this, LiveSetupActivity.class)));
         btnLaunchMlbb.setOnClickListener(v -> launchGameWithFeedback(selectedGame.packageName));
         btnRecordAndLaunch.setOnClickListener(v -> {
             if (ScreenRecordingService.isRecordingActive()) {
@@ -858,6 +864,14 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
         btnLaunchMlbb.setAlpha(selectedGameAvailable ? 1.0f : 0.6f);
 
         layoutActiveControls.setVisibility(active ? View.VISIBLE : View.GONE);
+        boolean live = LiveService.busy();
+        Button liveButton = findViewById(R.id.btnLive);
+        liveButton.setEnabled(!active && pendingLaunch == null);
+        liveButton.setText(live ? R.string.live_controls : R.string.live_setup);
+        btnRecordAndLaunch.setEnabled(!live && pendingLaunch == null);
+        btnTogglePopIcon.setEnabled(!active && !live);
+        btnSessionIcon.setVisibility(active && Settings.canDrawOverlays(this) ? View.VISIBLE : View.GONE);
+        btnSessionIcon.setText(ScreenRecordingService.wantsIcon() ? R.string.hide_icon : R.string.show_icon);
         if (active) {
             btnPauseResumeMain.setText(paused ? R.string.btn_resume_recording : R.string.btn_pause_recording);
             btnPauseResumeMain.setBackground(createFiestaActionDrawable(
@@ -882,7 +896,7 @@ public class MainActivity extends Activity implements ScreenRecordingService.Rec
     }
 
     @Override
-    public void onRecordingAudioChanged() {
+    public void onRecordingControlsChanged() {
         syncRecordingButtons();
     }
 

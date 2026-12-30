@@ -222,6 +222,24 @@
                 android:textSize="13sp"
                 android:textStyle="bold" />
 
+            <Button
+                android:id="@+id/btnLive"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:background="@drawable/bg_button_secondary"
+                android:minHeight="48dp"
+                android:paddingStart="14dp"
+                android:paddingTop="8dp"
+                android:paddingEnd="14dp"
+                android:paddingBottom="8dp"
+                android:stateListAnimator="@null"
+                android:text="@string/live_setup"
+                android:textAllCaps="false"
+                android:textColor="@color/fiesta_ink"
+                android:textSize="13sp"
+                android:textStyle="bold" />
+
             <!-- Inline active recording controls (Pause/Resume + Screenshot) -->
             <LinearLayout
                 android:id="@+id/layoutActiveControls"
@@ -267,6 +285,19 @@
                     android:textAllCaps="false"
                     android:textColor="@color/fiesta_ink"
                     android:textSize="13sp"
+                    android:textStyle="bold" />
+                <Button
+                    android:id="@+id/btnSessionIcon"
+                    android:layout_width="0dp"
+                    android:layout_height="wrap_content"
+                    android:layout_weight="1"
+                    android:layout_marginStart="8dp"
+                    android:minHeight="48dp"
+                    android:background="@drawable/bg_mode_unselected"
+                    android:text="@string/hide_icon"
+                    android:textAllCaps="false"
+                    android:textSize="13sp"
+                    android:textColor="@color/fiesta_ink"
                     android:textStyle="bold" />
             </LinearLayout>
 

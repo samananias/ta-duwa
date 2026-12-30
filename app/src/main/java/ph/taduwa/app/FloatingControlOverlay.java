@@ -14,7 +14,6 @@ import android.graphics.drawable.LayerDrawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.SystemClock;
 import android.provider.Settings;
 import android.util.DisplayMetrics;
 import android.view.Gravity;
@@ -45,6 +44,8 @@ public final class FloatingControlOverlay {
         void onTogglePauseRequested();
 
         void onScreenshotRequested();
+
+        void onHideRequested();
 
         void onStopRequested();
 
@@ -84,8 +85,6 @@ public final class FloatingControlOverlay {
     private boolean inDismissZone = false;
 
     private OverlayState overlayState = OverlayState.RECORDING;
-    private long accumulatedElapsedMs = 0L;
-    private long segmentStartMs = 0L;
     private float currentWindowAlpha = 1.0f;
     private boolean expanded = false;
     private boolean showing = false;
@@ -140,8 +139,6 @@ public final class FloatingControlOverlay {
             return;
         }
         overlayState = initialState != null ? initialState : OverlayState.RECORDING;
-        accumulatedElapsedMs = 0L;
-        segmentStartMs = SystemClock.elapsedRealtime();
         buildViewHierarchy();
 
         int[] screen = readScreenSize();
@@ -170,21 +167,6 @@ public final class FloatingControlOverlay {
             return;
         }
         OverlayState previous = overlayState;
-        if (nextState == OverlayState.IDLE) {
-            accumulatedElapsedMs = 0L;
-            segmentStartMs = SystemClock.elapsedRealtime();
-        } else if (nextState == OverlayState.RECORDING) {
-            if (previous == OverlayState.IDLE) {
-                accumulatedElapsedMs = 0L;
-            }
-            if (previous != OverlayState.RECORDING) {
-                segmentStartMs = SystemClock.elapsedRealtime();
-            }
-        } else if (nextState == OverlayState.PAUSED) {
-            if (previous == OverlayState.RECORDING) {
-                accumulatedElapsedMs = getElapsedMillis();
-            }
-        }
         overlayState = nextState;
         applyStateVisuals();
         updateTimerText();
@@ -409,7 +391,12 @@ public final class FloatingControlOverlay {
 
         // 3. Active expanded panel: [+] MM:SS | Pause/Resume | Screenshot | Stop | Collapse
         activeExpandedPanel = new LinearLayout(context);
-        activeExpandedPanel.setOrientation(LinearLayout.HORIZONTAL);
+        activeExpandedPanel.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout top = new LinearLayout(context);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        LinearLayout bottom = new LinearLayout(context);
+        bottom.setGravity(Gravity.CENTER_VERTICAL);
+        bottom.setPadding(0, dp(4), 0, 0);
         activeExpandedPanel.setGravity(Gravity.CENTER_VERTICAL);
         activeExpandedPanel.setPadding(dp(6), dp(3), dp(5), dp(3));
         activeExpandedPanel.setVisibility(View.GONE);
@@ -419,7 +406,7 @@ public final class FloatingControlOverlay {
         LinearLayout.LayoutParams expandedReticleLp = new LinearLayout.LayoutParams(dp(20), dp(20));
         expandedReticleLp.setMarginEnd(dp(5));
         expandedReticle.setLayoutParams(expandedReticleLp);
-        activeExpandedPanel.addView(expandedReticle);
+        top.addView(expandedReticle);
 
         timerText = new TextView(context);
         timerText.setText(R.string.fiesta_pop_timer_init);
@@ -430,7 +417,7 @@ public final class FloatingControlOverlay {
         timerText.setTextSize(12f);
         timerText.setTypeface(Typeface.MONOSPACE, Typeface.BOLD);
         timerText.setPadding(0, 0, dp(6), 0);
-        activeExpandedPanel.addView(timerText);
+        top.addView(timerText);
 
         pauseButton = new LinearLayout(context);
         pauseButton.setOrientation(LinearLayout.HORIZONTAL);
@@ -449,7 +436,7 @@ public final class FloatingControlOverlay {
                 actionListener.onTogglePauseRequested();
             }
         });
-        activeExpandedPanel.addView(pauseButton);
+        top.addView(pauseButton);
 
         LinearLayout screenshotButton = new LinearLayout(context);
         screenshotButton.setOrientation(LinearLayout.HORIZONTAL);
@@ -468,7 +455,7 @@ public final class FloatingControlOverlay {
                 actionListener.onScreenshotRequested();
             }
         });
-        activeExpandedPanel.addView(screenshotButton);
+        top.addView(screenshotButton);
 
         activeRestoreButton = new LinearLayout(context);
         activeRestoreButton.setOrientation(LinearLayout.HORIZONTAL);
@@ -488,7 +475,7 @@ public final class FloatingControlOverlay {
                 actionListener.onRestoreBoostRequested();
             }
         });
-        activeExpandedPanel.addView(activeRestoreButton);
+        top.addView(activeRestoreButton);
 
         LinearLayout stopButton = new LinearLayout(context);
         stopButton.setOrientation(LinearLayout.HORIZONTAL);
@@ -528,8 +515,22 @@ public final class FloatingControlOverlay {
                 actionListener.onStopRequested();
             }
         });
-        activeExpandedPanel.addView(stopButton);
-        activeExpandedPanel.addView(createCollapseButton(lilacColor));
+        TextView hide = new TextView(context);
+        hide.setText(R.string.hide_icon);
+        hide.setTextSize(13f);
+        hide.setTypeface(Typeface.DEFAULT_BOLD);
+        hide.setTextColor(inkColor);
+        hide.setGravity(Gravity.CENTER);
+        hide.setPadding(dp(8), 0, dp(8), 0);
+        hide.setBackground(createActionTileBg(amberColor, inkColor));
+        hide.setOnClickListener(v -> actionListener.onHideRequested());
+        bottom.addView(hide, new LinearLayout.LayoutParams(0, dp(48), 1));
+        bottom.addView(new View(context), dp(5), dp(1));
+        bottom.addView(stopButton);
+        bottom.addView(createCollapseButton(lilacColor));
+        activeExpandedPanel.addView(top);
+        activeExpandedPanel.addView(bottom, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT));
 
         rootView.addView(activeExpandedPanel);
         attachDragAndTapHandler(collapsedBadge);
@@ -711,7 +712,16 @@ public final class FloatingControlOverlay {
             return;
         }
         dismissTargetDrawable = new DismissTargetDrawable(creamColor, coralStopColor, inkColor);
-        dismissView = new View(context);
+        TextView target = new TextView(context);
+        target.setTextColor(inkColor);
+        target.setGravity(Gravity.CENTER);
+        target.setTextSize(12f);
+        target.setTypeface(Typeface.DEFAULT_BOLD);
+        if (overlayState != OverlayState.IDLE) {
+            target.setText(R.string.fiesta_pop_stop_label);
+            dismissTargetDrawable.showCross = false;
+        }
+        dismissView = target;
         dismissView.setBackground(dismissTargetDrawable);
         dismissView.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
 
@@ -879,21 +889,11 @@ public final class FloatingControlOverlay {
         handler.postDelayed(dimRunnable, DIM_DELAY_MS);
     }
 
-    private long getElapsedMillis() {
-        if (overlayState == OverlayState.IDLE) {
-            return 0L;
-        }
-        if (overlayState == OverlayState.PAUSED) {
-            return accumulatedElapsedMs;
-        }
-        return accumulatedElapsedMs + Math.max(0L, SystemClock.elapsedRealtime() - segmentStartMs);
-    }
-
     private void updateTimerText() {
         if (timerText == null) {
             return;
         }
-        long elapsedSec = Math.max(0L, getElapsedMillis() / 1000L);
+        long elapsedSec = Math.max(0L, ScreenRecordingService.elapsedMs() / 1000L);
         long minutes = elapsedSec / 60L;
         long seconds = elapsedSec % 60L;
         String formatted = context.getString(R.string.fiesta_pop_timer_format, minutes, seconds);
@@ -913,6 +913,7 @@ public final class FloatingControlOverlay {
     private static final class DismissTargetDrawable extends Drawable {
         private final Paint fillPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint strokePaint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        boolean showCross = true;
         private final Paint crossPaint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final int normalFill;
         private final int hotFill;
@@ -951,8 +952,8 @@ public final class FloatingControlOverlay {
 
             canvas.drawCircle(24f, 24f, 21f, fillPaint);
             canvas.drawCircle(24f, 24f, 21f, strokePaint);
-            canvas.drawLine(17f, 17f, 31f, 31f, crossPaint);
-            canvas.drawLine(31f, 17f, 17f, 31f, crossPaint);
+            if (showCross) canvas.drawLine(17f, 17f, 31f, 31f, crossPaint);
+            if (showCross) canvas.drawLine(31f, 17f, 17f, 31f, crossPaint);
             canvas.restore();
         }
 

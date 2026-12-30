@@ -6,6 +6,20 @@ TaDuwa is a native Android companion app (Java 17 and Android Framework XML View
 
 ---
 
+## Live streaming beta
+
+This branch adds manual sharing. The stable 1.0.3 download does not include it. Test with a private audience first. No platform or device is certified.
+
+1. Select an installed game in Play Hub, then **Set up live stream**. Choose YouTube, TikTok LIVE, Twitch, Facebook Live or Restream. Your account must supply a supported RTMPS server and stream key. Use your creator dashboard to set your audience and start or end the event as required. TaDuwa sends to one endpoint. Restream distributes to channels linked there.
+2. Choose quality and orientation. Auto tries 720p30 or 480p30. Full HD targets 1080p30 and Ultra targets 1080p60 on supported hardware. Output FPS and game FPS are independent. Start with Tipid on a limited data plan.
+3. Game sound is filtered to the selected app and may be blocked. The mic is off until you raise its volume. Voice chat may take the mic. Set both levels to zero for silent video.
+4. Allow notifications and Android screen capture. Select the game alone when available. Tap the TaDuwa notification to review the **local still**. Android does not identify your selection to TaDuwa. Whole-screen capture can expose other apps and notifications, including after a correct preview. Stop if unsure.
+5. Check the warning and tap **Go live** to authorize sending. Check your provider dashboard. Use the notification to mute or stop. Stream keys are session-only. Screen lock, revoked capture or prolonged congestion can end a stream. Recording and live sharing are mutually exclusive.
+
+During local recording, **Hide** removes the floating icon while recording continues. Use the notification or Play Hub to show it again. Keep notifications enabled.
+
+The live path uses Android MediaProjection and hardware AVC, plus AAC when enabled. [RootEncoder RTMP 2.8.2](https://github.com/pedroSG94/RootEncoder/tree/2.8.2) provides the transport under Apache 2.0. RTMPS hostname verification is enabled. No platform sign-in or saved key is required.
+
 ## What TaDuwa Is (and Is Not)
 
 To avoid any confusion about how TaDuwa works:

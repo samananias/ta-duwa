@@ -72,22 +72,23 @@ public class FloatingOverlayService extends Service {
         });
     }
 
-    public static void sendOverlayCommand(Context context, String action) {
+    static void hideRecordingIcon() {
+        FloatingOverlayService live = activeInstance;
+        if (live != null && live.overlay != null) live.overlay.hide();
+    }
+
+    public static boolean sendOverlayCommand(Context context, String action) {
         FloatingOverlayService instance = activeInstance;
         if (instance != null) {
-            MAIN_HANDLER.post(() -> {
-                FloatingOverlayService live = activeInstance;
-                if (live != null) {
-                    live.handleOverlayAction(action, false, false);
-                }
-            });
-            return;
+            instance.handleOverlayAction(action, false, false);
+            return !ACTION_SHOW_RECORDING.equals(action) || isOverlayVisible();
         }
         Intent intent = new Intent(context.getApplicationContext(), FloatingOverlayService.class);
         intent.setAction(action);
         try {
-            context.getApplicationContext().startService(intent);
+            return context.getApplicationContext().startService(intent) != null;
         } catch (RuntimeException ignored) {
+            return false;
         }
     }
 
@@ -118,7 +119,7 @@ public class FloatingOverlayService extends Service {
     }
 
     private void handleOverlayAction(String action, boolean paused, boolean boostActiveFromIntent) {
-        if (ACTION_DISMISS.equals(action)) {
+        if (LiveService.busy() || ACTION_DISMISS.equals(action)) {
             dismissAndStop();
             return;
         }
@@ -138,13 +139,24 @@ public class FloatingOverlayService extends Service {
             return;
         }
         if (!Settings.canDrawOverlays(this)) {
+            if (ACTION_SHOW_RECORDING.equals(action)) ScreenRecordingService.iconShowFailed();
             dismissAndStop();
             return;
         }
         ensureOverlay();
         if (ACTION_SHOW_RECORDING.equals(action)) {
             overlay.setBoostActive(boostManager != null && boostManager.isBoostActive());
-            overlay.show(FloatingControlOverlay.OverlayState.RECORDING);
+            if (!ScreenRecordingService.wantsIcon()) {
+                dismissAndStop();
+                return;
+            }
+            try {
+                overlay.show(ScreenRecordingService.isRecordingPaused()
+                        ? FloatingControlOverlay.OverlayState.PAUSED : FloatingControlOverlay.OverlayState.RECORDING);
+            } catch (RuntimeException denied) {
+                dismissAndStop();
+                ScreenRecordingService.iconShowFailed();
+            }
         } else if (ACTION_UPDATE_PAUSED.equals(action)) {
             if (overlay.isShowing()) {
                 overlay.setOverlayState(paused
@@ -200,6 +212,11 @@ public class FloatingOverlayService extends Service {
             @Override
             public void onScreenshotRequested() {
                 sendRecorderAction(ScreenRecordingService.ACTION_SCREENSHOT, false, false);
+            }
+
+            @Override
+            public void onHideRequested() {
+                sendRecorderAction(ScreenRecordingService.ACTION_HIDE_ICON, false, false);
             }
 
             @Override

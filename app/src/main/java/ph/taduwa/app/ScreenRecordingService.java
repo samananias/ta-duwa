@@ -88,7 +88,7 @@ public class ScreenRecordingService extends Service {
     public interface RecordingStateListener {
         void onRecordingStarted(int width, int height, int fps);
 
-        void onRecordingAudioChanged();
+        void onRecordingControlsChanged();
 
         void onRecordingPausedChanged(boolean paused);
 
@@ -109,13 +109,75 @@ public class ScreenRecordingService extends Service {
     private final HandlerThread captureThread = new HandlerThread("TaDuwa-Capture");
     private Handler capture;
     private long sessionId;
+    private static volatile CaptureControls controls;
+    static final String ACTION_SHOW_ICON = "ph.taduwa.app.SHOW_ICON";
+    static final String ACTION_HIDE_ICON = "ph.taduwa.app.HIDE_ICON";
+    private static final String PAUSE = "ph.taduwa.app.PAUSE";
+    private static final String RESUME = "ph.taduwa.app.RESUME";
+
+    static long elapsedMs() {
+        CaptureControls c = controls;
+        return c == null ? 0 : c.elapsedMs(SystemClock.elapsedRealtime());
+    }
+
+    static boolean wantsIcon() {
+        CaptureControls c = controls;
+        return recordingActive && c != null && c.visible();
+    }
+
+    static boolean canNotify(Context context, String channelId) {
+        NotificationManager nm = context.getSystemService(NotificationManager.class);
+        if (nm == null || !nm.areNotificationsEnabled()) return false;
+        NotificationChannel channel = nm.getNotificationChannel(channelId);
+        return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
+    }
+
+    private void setIcon(boolean show) {
+        CaptureControls c = controls;
+        if (c == null || !SESSION.isActive(sessionId)) return;
+        if (!show && !canNotify(this, CHANNEL_ID)) {
+            Toast.makeText(this, R.string.icon_needs_notifications, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (show && !Settings.canDrawOverlays(this)) {
+            Toast.makeText(this, R.string.pop_icon_needs_permission, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        if (!c.setIconVisible(sessionId, show, true)) return;
+        if (show) showRecordingIcon(c);
+        else FloatingOverlayService.hideRecordingIcon();
+        refreshControls();
+    }
+
+    private static WeakReference<ScreenRecordingService> running = new WeakReference<>(null);
+
+    static void iconShowFailed() {
+        CaptureControls c = controls;
+        ScreenRecordingService service = running.get();
+        if (c != null && service != null && SESSION.isActive(service.sessionId)) {
+            c.showFailed();
+            service.refreshControls();
+        }
+    }
+
+    private void showRecordingIcon(CaptureControls c) {
+        if (!FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SHOW_RECORDING)) {
+            c.setIconVisible(sessionId, false, true);
+        }
+    }
+
+    private void refreshControls() {
+        updateRecordingNotification(activeWidth, activeHeight, activeFps, recordingPaused);
+        RecordingStateListener listener = listenerRef.get();
+        if (listener != null) listener.onRecordingControlsChanged();
+    }
     private PowerManager.OnThermalStatusChangedListener thermalListener;
     private RecordingThermalPolicy thermalPolicy;
     private String recordingGame;
     private Runnable cancelScreenshot;
 
     static boolean isCaptureBusy() {
-        return SESSION.isBusy();
+        return SESSION.isBusy() || LiveService.busy();
     }
 
     static void rememberFailure(Context context) {
@@ -139,6 +201,7 @@ public class ScreenRecordingService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        running = new WeakReference<>(this);
         captureThread.start();
         capture = new Handler(captureThread.getLooper());
     }
@@ -233,6 +296,20 @@ public class ScreenRecordingService extends Service {
             stopSelf(startId);
             return START_NOT_STICKY;
         }
+        CaptureControls current = controls;
+        if (intent.getData() != null && (current == null
+                || !current.accepts(intent.getData().getLastPathSegment()))) return START_NOT_STICKY;
+        if (ACTION_SHOW_ICON.equals(action) || ACTION_HIDE_ICON.equals(action)) {
+            setIcon(ACTION_SHOW_ICON.equals(action));
+            return START_NOT_STICKY;
+        }
+        if (PAUSE.equals(action) || RESUME.equals(action)) {
+            capture.post(() -> {
+                if (current != null && current == controls && SESSION.isActive(sessionId)
+                        && recordingPaused != PAUSE.equals(action)) togglePauseInternal();
+            });
+            return START_NOT_STICKY;
+        }
         if (ACTION_STOP.equals(action)) {
             boolean fromPop = intent.getBooleanExtra(EXTRA_STOPPED_FROM_POP, false);
             boolean dismissOverlay = intent.getBooleanExtra(EXTRA_DISMISS_OVERLAY, false);
@@ -257,12 +334,18 @@ public class ScreenRecordingService extends Service {
     public void onDestroy() {
         requestStop(sessionId, true, false, false);
         captureThread.quitSafely();
+        if (running.get() == this) running.clear();
         super.onDestroy();
     }
 
     @SuppressWarnings("deprecation")
     private void handleStart(Intent intent) {
         ResultReceiver receiver = intent.getParcelableExtra(RecordingRequest.RECEIVER);
+        if (LiveService.busy()) {
+            if (receiver != null) receiver.send(Activity.RESULT_CANCELED, null);
+            stopSelf();
+            return;
+        }
         long id = SESSION.begin();
         if (id == 0) {
             if (receiver != null) receiver.send(Activity.RESULT_CANCELED, null);
@@ -321,6 +404,8 @@ public class ScreenRecordingService extends Service {
                     throw new IOException("Recording startup cancelled");
                 }
                 recordingPaused = false;
+                controls = new CaptureControls(id, SystemClock.elapsedRealtime(),
+                        showPopIcon && Settings.canDrawOverlays(this));
                 recordingActive = true;
                 started = true;
                 if (effectiveAudio == SmartRecordingProfileSelector.AudioMode.MIC) {
@@ -330,10 +415,9 @@ public class ScreenRecordingService extends Service {
                 startThermalWatch(game);
                 MAIN_HANDLER.post(() -> {
                     if (!SESSION.isActive(id)) return;
+                    if (wantsIcon()) showRecordingIcon(controls);
+                    else FloatingOverlayService.hideRecordingIcon();
                     updateRecordingNotification(activeWidth, activeHeight, activeFps, false);
-                    if (showPopIcon && Settings.canDrawOverlays(this)) {
-                        FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SHOW_RECORDING);
-                    }
                     warnIfMuted(id);
                     notifyStarted(activeWidth, activeHeight, activeFps);
                 });
@@ -549,7 +633,7 @@ public class ScreenRecordingService extends Service {
             FloatingOverlayService.updateMicStatus();
             warnIfMuted(id);
             RecordingStateListener listener = listenerRef.get();
-            if (listener != null) listener.onRecordingAudioChanged();
+            if (listener != null) listener.onRecordingControlsChanged();
         });
     }
 
@@ -655,6 +739,7 @@ public class ScreenRecordingService extends Service {
             return;
         }
         if (!SESSION.setPaused(sessionId, nextPaused)) return;
+        controls.pause(nextPaused, SystemClock.elapsedRealtime());
         recordingPaused = nextPaused;
         long id = sessionId;
         if (!nextPaused && SESSION.micStatus() == MicStatus.UNKNOWN) {
@@ -924,6 +1009,10 @@ public class ScreenRecordingService extends Service {
     private void finishCapture(long id, boolean external, boolean fromPop, boolean dismiss) {
         stopMicWatch();
         boolean wasActive = recordingActive;
+        CaptureControls previous = controls;
+        boolean keepIcon = previous != null && previous.visible();
+        if (previous != null) previous.finish();
+        controls = null;
         recordingActive = false;
         recordingPaused = false;
         activeWidth = activeHeight = activeFps = 0;
@@ -972,7 +1061,7 @@ public class ScreenRecordingService extends Service {
         }
         MAIN_HANDLER.post(() -> {
             SESSION.finish(id);
-            if (dismiss) {
+            if (dismiss || !keepIcon) {
                 FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_DISMISS);
             } else if (FloatingOverlayService.isOverlayVisible()) {
                 FloatingOverlayService.sendOverlayCommand(this, FloatingOverlayService.ACTION_SET_IDLE);
@@ -1140,20 +1229,8 @@ public class ScreenRecordingService extends Service {
                 this, 0, new Intent(this, MainActivity.class),
                 PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        Intent pauseIntent = new Intent(this, ScreenRecordingService.class);
-        pauseIntent.setAction(ACTION_TOGGLE_PAUSE);
-        PendingIntent pausePending = PendingIntent.getService(
-                this, 2, pauseIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
-        Intent stopIntent = new Intent(this, ScreenRecordingService.class);
-        stopIntent.setAction(ACTION_STOP);
-        PendingIntent stopPending = PendingIntent.getService(
-                this, 1, stopIntent,
-                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
-
         int status = fps == 0 || paused ? 0 : micStatusText();
-        return new Notification.Builder(this, CHANNEL_ID)
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL_ID)
                 .setOnlyAlertOnce(true)
                 .setSmallIcon(R.drawable.ic_stat_taduwa)
                 .setContentTitle(getString(R.string.notification_title))
@@ -1161,16 +1238,30 @@ public class ScreenRecordingService extends Service {
                         ? getString(R.string.notification_text_paused)
                         : status != 0 ? getString(status) : getString(R.string.notification_text, width, height, fps))
                 .setOngoing(true)
-                .setContentIntent(contentPending)
-                .addAction(new Notification.Action.Builder(
-                        null,
-                        getString(paused
-                                ? R.string.notification_action_resume
-                                : R.string.notification_action_pause),
-                        pausePending).build())
-                .addAction(new Notification.Action.Builder(
-                        null, getString(R.string.notification_action_stop), stopPending).build())
-                .build();
+                .setContentIntent(contentPending);
+        CaptureControls c = controls;
+        if (fps > 0 && c != null) {
+            long elapsed = elapsedMs();
+            builder.setWhen(System.currentTimeMillis() - elapsed).setUsesChronometer(!paused)
+                    .setShowWhen(!paused);
+            if (paused) builder.setSubText(android.text.format.DateUtils.formatElapsedTime(elapsed / 1000));
+            builder.addAction(controlAction(c, paused ? RESUME : PAUSE,
+                    paused ? R.string.notification_action_resume : R.string.notification_action_pause));
+            if (Settings.canDrawOverlays(this)) {
+                builder.addAction(controlAction(c, c.visible() ? ACTION_HIDE_ICON : ACTION_SHOW_ICON,
+                        c.visible() ? R.string.hide_icon : R.string.show_icon));
+            }
+            builder.addAction(controlAction(c, ACTION_STOP, R.string.notification_action_stop));
+        }
+        return builder.build();
+    }
+
+    private Notification.Action controlAction(CaptureControls c, String action, int label) {
+        Intent command = new Intent(this, ScreenRecordingService.class).setAction(action)
+                .setData(Uri.parse("taduwa://recording/" + c.token));
+        PendingIntent pending = PendingIntent.getService(this, 0, command,
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Action.Builder(null, getString(label), pending).build();
     }
 
     private static SmartRecordingProfileSelector.AudioMode parseAudioMode(String raw) {
